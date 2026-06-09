@@ -19,6 +19,12 @@ run: $(BIN)
 int: $(BIN)
 	qemu-system-aarch64 -M virt -cpu cortex-a57 -kernel $(BIN) -nographic -d int
 
+qemu.dts:
+	@echo "Use 'cat qemu.dts' to read the Device Tree String"
+	qemu-system-aarch64 -M virt -cpu cortex-a57 -nographic -machine dumpdtb=qemu.dtb
+	dtc -I dtb -O dts -o qemu.dts qemu.dtb
+	rm qemu.dtb
+
 debug: $(ELF)
 	@echo "Use 'gdb $(ELF)'"
 	qemu-system-aarch64 -M virt -cpu cortex-a57 -nographic \
