@@ -1,21 +1,28 @@
-ASM_SOURCES=$(shell find src -name "*.s")
+ASM_SOURCES=$(shell find src -name "*.S")
 ZIG_SOURCES=$(shell find src -name "*.zig")
-EXE=zig-out/bin/boot.elf
+ELF=zig-out/bin/boot.elf
+BIN=zig-out/bin/boot.bin
 
-all: $(BUILD_DIR) $(EXE)
+all: $(BUILD_DIR) $(BIN)
 
-$(EXE): $(ZIG_SOURCES) $(ASM_SOURCES)
+$(ELF): $(BIN)
+
+$(BIN): $(ZIG_SOURCES) $(ASM_SOURCES) linker.ld build.zig
 	@echo "Compiling with Zig Build System..."
 	zig build
-	ls -l $(EXE)
+	ls -l $(BIN)
 
-run: $(EXE)
+run: $(BIN)
 	@echo "UART output: "
-	qemu-system-aarch64 -M virt -cpu cortex-a57 -kernel $(EXE) -nographic
+	qemu-system-aarch64 -M virt -cpu cortex-a57 -kernel $(BIN) -nographic
 
-debug: $(EXE)
+int: $(BIN)
+	qemu-system-aarch64 -M virt -cpu cortex-a57 -kernel $(BIN) -nographic -d int
+
+debug: $(ELF)
+	@echo "Use 'gdb $(ELF)'"
 	qemu-system-aarch64 -M virt -cpu cortex-a57 -nographic \
-		-kernel $(EXE) -s -S
+		-kernel $(BIN) -s -S
 
 clean:
 	rm -rf zig-out .zig-cache
