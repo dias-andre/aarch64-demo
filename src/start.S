@@ -1,6 +1,6 @@
-.section .text
-.global _start
 .extern bootmain
+.section .text.boot, "ax"
+.global _start
 
 .equ UART_BASE, 0x09000000
 .equ UART_DR, 0x00
@@ -23,14 +23,27 @@ boot:
   ldr x0, =stack_top
   mov sp, x0
 
+  mrs x0, cpacr_el1
+  orr x0, x0, #(3 << 20)
+  msr cpacr_el1, x0
+
   ldr x1, =UART_BASE
   adr x0, message
   bl print_string
 
-  // jump to kernel
+clear_bss:
+  ldr x1, =__bss_start
+  ldr x2, =__bss_end
+  mov x3, #0
+check:
+  cmp x1, x2
+  b.ge jump
+  str x3, [x1], #8
+  b check
+
+jump:
   mov x0, x19
   bl bootmain
-  b 1b
 
 inf_loop:
   b inf_loop
@@ -55,7 +68,7 @@ end_print:
   ret
 
 .section .rodata
-message: .ascii "Hello World from ARM64 hardware!\n"
+message: .asciz "Hello World from ARM64 hardware!\n"
 
 .section .bss
 .align 4
