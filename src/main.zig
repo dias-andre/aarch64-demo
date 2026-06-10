@@ -41,6 +41,7 @@ fn validate_dtb(address: u64) void {
     const mem_rsvmap = @byteSwap(header.off_mem_rsvmap) + address;
     uart.printf(" - Block address: 0x{x}\n", .{mem_rsvmap});
     uart.write("Reserved Regions: \n");
+    var region_count: usize = 0;
     var ptr: usize = mem_rsvmap;
     var entry: *FdtReserveEntry = @ptrFromInt(ptr);
     while (true) {
@@ -48,18 +49,34 @@ fn validate_dtb(address: u64) void {
         const rsv_size = @byteSwap(entry.size);
         if (rsv_address == 0 and rsv_size == 0) break;
         uart.printf(" - Region base: 0x{x}, Size: {d} bytes\n", .{ rsv_address, rsv_size });
+        region_count += 1;
         ptr += 16;
         entry = @ptrFromInt(ptr);
     }
+    uart.printf("Found {d} reserved regions.\n", .{region_count});
+
+    uart.write("Validating Structure Block...\n");
+    const str_block = @byteSwap(header.off_dt_struct) + address;
+    uart.printf(" Block start: 0x{x}\n", .{str_block});
 }
+extern fn load_vbar() void;
 
 export fn bootmain(dtb: u64) callconv(.c) noreturn {
     uart.write("Boot main!\n");
     if (dtb == 0) @panic("Device Tree pointer is null! (0)");
     uart.printf("Device Tree Address: 0x{x}\n", .{dtb});
     validate_dtb(dtb);
+    load_vbar();
+    uart.write("Exception Table loaded!\n");
     uart.write("Entering idle loop...");
     while (true) {}
+}
+
+export fn exception_handler() void {
+    uart.write("## SYNCHRONOUS EXCEPTION ##\n");
+    while (true) {
+        asm volatile ("wfi");
+    }
 }
 
 pub fn panic(msg: []const u8, _: ?*std.builtin.StackTrace, _: ?usize) noreturn {
