@@ -1,6 +1,7 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
+    const opt_selected = b.option(std.builtin.OptimizeMode, "optimize", "Select Debug or ReleaseSafe") orelse .ReleaseSafe;
     var maintarget_query = std.Target.Query{
         .cpu_arch = .aarch64,
         .os_tag = .freestanding,
@@ -15,9 +16,10 @@ pub fn build(b: *std.Build) void {
     const mainmodule = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = b.resolveTargetQuery(maintarget_query),
-        .optimize = std.builtin.OptimizeMode.ReleaseSafe,
+        .optimize = opt_selected,
     });
     mainmodule.addAssemblyFile(b.path("src/start.S"));
+    mainmodule.addAssemblyFile(b.path("src/exceptions.S"));
     mainmodule.pic = false;
     mainmodule.stack_check = false;
     mainmodule.stack_protector = false;
