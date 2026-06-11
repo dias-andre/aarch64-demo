@@ -65,7 +65,6 @@ pub fn read(address: u64) void {
     uart.printf("Found {d} reserved regions.\n", .{region_count});
     parse_structure_block(header, @byteSwap(header.off_dt_struct));
     if (machine_memory.size == 0) @panic("Device Tree Error: failed to get machine memory!");
-    uart.printf("Machine Memory: Start 0x{x}, Size: {d} bytes\n", .{ machine_memory.base, machine_memory.size });
 }
 
 inline fn align4(addr: usize) usize {

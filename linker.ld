@@ -3,6 +3,7 @@ ENTRY(_start)
 SECTIONS
 {
   . = 0x40000000;
+  _code_start = .;
   .text : {
     KEEP(*(.text.boot))
     *(.text)
@@ -20,6 +21,7 @@ SECTIONS
     *(.bss .bss.*)
     __bss_end = .;
   }
+  _code_end = .;
 
   /DISCARD/ : {
     *(.eh_frame)

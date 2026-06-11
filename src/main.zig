@@ -1,6 +1,7 @@
 const std = @import("std");
 const uart = @import("./uart.zig");
 const dt = @import("./device_tree.zig");
+const mem = @import("./memory.zig");
 
 extern fn load_vbar() void;
 
@@ -11,6 +12,10 @@ export fn bootmain(dtb: u64) callconv(.c) noreturn {
     if (dtb == 0) @panic("Device Tree pointer is null! (0)");
     uart.printf("Device Tree Address: 0x{x}\n", .{dtb});
     dt.read(dtb);
+    const machine_memory = dt.get_memory_info();
+    uart.printf("Machine Memory: Start 0x{x}, Size: {d} bytes\n", .{ machine_memory.base, machine_memory.size });
+    mem.BuddyAllocator.init_buddy(machine_memory.base, machine_memory.size);
+    mem.test_buddy();
     uart.write("Entering idle loop...");
     while (true) {}
 }
