@@ -67,6 +67,22 @@ end_print:
   ldr x1, =UART_BASE
   ret
 
+.global enable_mmu
+enable_mmu:
+  ldr x1, =0xFF00
+  msr mair_el1, x1
+
+  ldr x1, =0x30000010
+  msr tcr_el1, x1
+
+  msr ttbr0_el1, x0
+
+  mrs x0, sctlr_el1
+  orr x0, x0, #1
+  msr sctlr_el1, x0
+  isb
+  ret
+
 .section .rodata
 message: .asciz "Hello World from ARM64 hardware!\n"
 

@@ -1,5 +1,5 @@
 const std = @import("std");
-const UART_BASE: u64 = 0x09000000;
+pub const UART_BASE: u64 = 0x09000000;
 const UART_DR: *volatile u8 = @ptrFromInt(UART_BASE);
 const UART_FR: *volatile u32 = @ptrFromInt(UART_BASE + 0x18);
 const TXFF: u32 = 1 << 5;
