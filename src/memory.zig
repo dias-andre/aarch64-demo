@@ -1,3 +1,5 @@
+const std = @import("std");
+const paging = @import("./paging.zig");
 const uart = @import("./uart.zig");
 
 pub const PAGE_SIZE: u64 = 4096;
@@ -7,10 +9,44 @@ const FreeBlock = extern struct {
     next: ?*FreeBlock,
 };
 
+var global_l0: u64 = undefined;
+extern const _code_start: u8;
 extern const _code_end: u8;
 
-pub inline fn alignUp(addr: usize, alignment: usize) usize {
+pub inline fn align_up(addr: usize, alignment: usize) usize {
+    std.debug.assert((alignment & (alignment - 1)) == 0);
     return (addr + alignment - 1) & ~(alignment - 1);
+}
+
+pub inline fn align_down(addr: usize, alignment: usize) usize {
+    std.debug.assert((alignment & (alignment - 1)) == 0);
+    return addr & ~(alignment - 1);
+}
+
+extern fn enable_mmu(l0: u64) callconv(.c) void;
+
+pub fn enable_paging(ram_base: u64) void {
+    uart.write("Enabling paging...\n");
+    const page_l0 = BuddyAllocator.alloc_pages(0) orelse @panic("OOM: Failed to allocate 4kb!");
+    paging.init_page_directory(page_l0);
+    global_l0 = page_l0;
+    uart.printf(" Global page directory created and initialized at address: 0x{x}\n", .{global_l0});
+    // start boot identity mapping
+    const aligned_end = align_up(@as(u64, @intFromPtr(&_code_end)), PAGE_SIZE);
+    var current_addr = ram_base;
+    uart.printf("Starting Identity Mapping with limit: 0x{x}\n", .{aligned_end});
+    const size = @intFromPtr(&_code_end) - @intFromPtr(&_code_start);
+    uart.printf(" Bootloader size: {d} ({d}KB)\n", .{ size, size / 1024 });
+    uart.printf(" Map first {d}KB\n", .{(aligned_end - ram_base) / 1024});
+    while (current_addr <= aligned_end) : (current_addr += PAGE_SIZE) {
+        paging.map_page(global_l0, current_addr, current_addr, paging.Flags.PAGE_KERNEL_CODE);
+    }
+    paging.map_page(global_l0, align_down(uart.UART_BASE, PAGE_SIZE), align_down(uart.UART_BASE, PAGE_SIZE), paging.Flags.PAGE_MMIO);
+    paging.map_page(global_l0, global_l0, global_l0, paging.Flags.PAGE_KERNEL_CODE);
+    uart.write("Identity maping complete!\n");
+    uart.write("Enabling MMU...\n");
+    enable_mmu(global_l0);
+    uart.write("MMU enabled! Paging working!\n");
 }
 
 pub const BuddyAllocator = struct {
@@ -20,7 +56,7 @@ pub const BuddyAllocator = struct {
         const code_end_addr = @intFromPtr(&_code_end);
 
         const max_block_size = PAGE_SIZE * (1 << (MAX_ORDER - 1));
-        var current_addr = alignUp(code_end_addr, max_block_size);
+        var current_addr = align_up(code_end_addr, max_block_size);
         const ram_end = ram_base + ram_size;
 
         var created_blocks: usize = 0;
@@ -99,7 +135,7 @@ pub fn test_buddy() void {
     uart.write("Testing Buddy Allocator...\n");
     const ptr_a = BuddyAllocator.alloc_pages(0) orelse @panic("OOM: Failed to get page of order 0 (4kb)");
     const ptr_b = BuddyAllocator.alloc_pages(1) orelse @panic("OOM: Failed to get page of order 1 (8kb)");
-    uart.printf("Page of order 0 (4k) 0x{x}, Page of order (1) 0x{x}\n", .{ ptr_a, ptr_b });
+    uart.printf(" Page with order 0 (4KB) 0x{x}, Page with order 1 (KB) 0x{x}\n", .{ ptr_a, ptr_b });
     const my_array: [*]u8 = @ptrFromInt(ptr_a);
     my_array[0] = 0xAA;
     BuddyAllocator.free_pages(ptr_a, 0);
