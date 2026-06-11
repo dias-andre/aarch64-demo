@@ -1,4 +1,10 @@
+// Based on code of xv6-aarch64
+// interrupts and exceptions while in EL1(kernel mode) and EL0(user mod)
+// come here
+//
+
 .extern exception_handler
+.section ".text"
 
 handle_sync_el1:
   sub sp, sp, #32

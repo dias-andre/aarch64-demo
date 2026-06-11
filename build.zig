@@ -19,7 +19,7 @@ pub fn build(b: *std.Build) void {
         .optimize = opt_selected,
     });
     mainmodule.addAssemblyFile(b.path("src/start.S"));
-    mainmodule.addAssemblyFile(b.path("src/exceptions.S"));
+    mainmodule.addAssemblyFile(b.path("src/trapasm.S"));
     mainmodule.pic = false;
     mainmodule.stack_check = false;
     mainmodule.stack_protector = false;
