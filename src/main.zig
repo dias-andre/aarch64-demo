@@ -1,13 +1,12 @@
 const std = @import("std");
 const uart = @import("./uart.zig");
+const traps = @import("./traps.zig");
 const dt = @import("./device_tree.zig");
 const mem = @import("./memory.zig");
 
-extern fn load_vbar() void;
-
 export fn bootmain(dtb: u64) callconv(.c) noreturn {
     uart.write("Boot main!\n");
-    load_vbar();
+    traps.load_vbar();
     uart.write("Exception Table loaded!\n");
     if (dtb == 0) @panic("Device Tree pointer is null! (0)");
     uart.printf("Device Tree Address: 0x{x}\n", .{dtb});
@@ -21,16 +20,13 @@ export fn bootmain(dtb: u64) callconv(.c) noreturn {
     while (true) {}
 }
 
-export fn exception_handler() void {
-    uart.write("## SYNCHRONOUS EXCEPTION ##\n");
-    while (true) {
-        asm volatile ("wfi");
-    }
-}
-
 pub fn panic(msg: []const u8, _: ?*std.builtin.StackTrace, _: ?usize) noreturn {
     uart.write("[PANIC]: ");
     uart.write(msg);
     uart.write("\n");
     while (true) {}
+}
+
+comptime {
+    _ = traps;
 }
