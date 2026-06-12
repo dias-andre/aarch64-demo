@@ -22,175 +22,14 @@ const FdtToken = enum(u32) {
     StructEnd = 0x00000009,
 };
 
-const FdtReserveEntry = extern struct {
-    address: u64,
-    size: u64,
-};
-
+const FdtMemoryReservedEntry = extern struct { address: u64, size: u64 };
 const MachineMemoryInfo = struct { base: u64, size: u64 };
-
-var root_node_props: struct { size_cells: u32, address_cells: u32 } = undefined;
-var machine_memory: MachineMemoryInfo = undefined;
-
-pub fn get_memory_info() MachineMemoryInfo {
-    return machine_memory;
-}
-
-pub fn read(address: u64) void {
-    uart.write("Reading Device Tree...\n");
-    const header = @as(*const FdtHeader, @ptrFromInt(address));
-    const magic = @byteSwap(header.magic);
-    const version = @byteSwap(header.version);
-    const totalsize = @byteSwap(header.totalsize);
-    if (magic != 0xd00dfeed) @panic("Invalid Device Tree magic!");
-    if (version < 17) @panic("Invalid Device Tree version!");
-    uart.printf(" - Version: {d}\n", .{version});
-    uart.printf(" - Total Size: {d} bytes\n", .{totalsize});
-    uart.write("Reading Memory Reservation Block...\n");
-    const mem_rsvmap = @byteSwap(header.off_mem_rsvmap) + address;
-    uart.printf(" - Block address: 0x{x}\n", .{mem_rsvmap});
-    uart.write("Reserved Regions: \n");
-    var region_count: usize = 0;
-    var ptr: usize = mem_rsvmap;
-    var entry: *FdtReserveEntry = @ptrFromInt(ptr);
-    while (true) {
-        const rsv_address = @byteSwap(entry.address);
-        const rsv_size = @byteSwap(entry.size);
-        if (rsv_address == 0 and rsv_size == 0) break;
-        uart.printf(" - Region base: 0x{x}, Size: {d} bytes\n", .{ rsv_address, rsv_size });
-        region_count += 1;
-        ptr += 16;
-        entry = @ptrFromInt(ptr);
-    }
-    uart.printf("Found {d} reserved regions.\n", .{region_count});
-    parse_structure_block(header, @byteSwap(header.off_dt_struct));
-    if (machine_memory.size == 0) @panic("Device Tree Error: failed to get machine memory!");
-}
+const RootNodeProps = struct { size_cells: u32, address_cells: u32 };
+const FindNodeCallbackFn = *const fn (ptr: u64) bool;
+const PropHeader = struct { len: u32, nameoff: u32 };
 
 inline fn align4(addr: usize) usize {
     return (addr + 3) & ~@as(usize, 3);
-}
-
-fn parse_structure_block(header: *const FdtHeader, struct_offset: u32) void {
-    const address = @intFromPtr(header);
-    uart.write("Parsing Structure Block...\n");
-    uart.printf("Structure Block Address: 0x{x}", .{address + struct_offset});
-    uart.write("\n--- Scanning Device Tree Nodes ---\n");
-
-    var ptr: usize = address + struct_offset;
-    var depth: usize = 0;
-    var in_memory_node: bool = false;
-    var in_root_node: bool = false;
-    while (true) {
-        const token_raw = @byteSwap(@as(*const u32, @ptrFromInt(ptr)).*);
-        ptr += 4;
-
-        const token: FdtToken = @enumFromInt(token_raw);
-
-        switch (token) {
-            .BeginNode => {
-                const name_ptr = @as([*]const u8, @ptrFromInt(ptr));
-
-                var len: usize = 0;
-                while (name_ptr[len] != 0) {
-                    len += 1;
-                }
-
-                if (len == 0) {
-                    printIndent(depth);
-                    uart.write("Node: /\n");
-                    in_root_node = true;
-                } else {
-                    const name_slice = name_ptr[0..len];
-                    printIndent(depth);
-                    uart.printf("Node: {s}\n", .{name_slice});
-                    if (std.mem.startsWith(u8, name_slice, "memory@")) {
-                        in_memory_node = true;
-                    }
-                    in_root_node = false;
-                }
-
-                depth += 1;
-
-                ptr += len + 1;
-
-                ptr = align4(ptr);
-            },
-
-            .EndNode => {
-                if (depth > 0) depth -= 1;
-                if (in_memory_node) in_memory_node = false;
-            },
-
-            .Prop => {
-                const prop_header = @as(*const extern struct {
-                    len: u32,
-                    nameoff: u32,
-                }, @ptrFromInt(ptr));
-                const prop_len = @byteSwap(prop_header.len);
-                if (prop_len > 0) {
-                    const name_addr: [*]const u8 = @ptrFromInt(@byteSwap(prop_header.nameoff) + @byteSwap(header.off_dt_strings) + address);
-                    var len: usize = 0;
-                    while (name_addr[len] != 0) {
-                        len += 1;
-                    }
-                    const name_slice = name_addr[0..len];
-                    depth += 1;
-                    printIndent(depth);
-                    uart.printf("{s}\n", .{name_slice});
-                    depth -= 1;
-
-                    if (in_root_node) {
-                        if (std.mem.eql(u8, name_slice, "#size-cells")) {
-                            const prop: *const u32 = @ptrFromInt(ptr + 8);
-                            root_node_props.size_cells = @byteSwap(@constCast(prop).*);
-                        }
-                        if (std.mem.eql(u8, name_slice, "#address-cells")) {
-                            const prop: *const u32 = @ptrFromInt(ptr + 8);
-                            root_node_props.address_cells = @byteSwap(@constCast(prop).*);
-                        }
-                    }
-
-                    if (in_memory_node) {
-                        if (std.mem.eql(u8, name_slice, "reg")) {
-                            const reg_data = @as([*]const u32, @ptrFromInt(ptr + 8));
-                            const total_words = prop_len / 4;
-                            const words_per_entry = root_node_props.address_cells + root_node_props.size_cells;
-                            const entry_count = total_words / words_per_entry;
-                            var i: usize = 0;
-                            var word_index: usize = 0;
-                            while (i < entry_count) : (i += 1) {
-                                const base_addr = read_cells(reg_data, word_index, root_node_props.address_cells);
-                                word_index += root_node_props.address_cells;
-                                const size = read_cells(reg_data, word_index, root_node_props.size_cells);
-                                word_index += root_node_props.size_cells;
-                                // uart.printf("- RAM Base: 0x{x}, Size: {d} bytes\n", .{ base_addr, size });
-                                machine_memory = .{ .base = base_addr, .size = size };
-                            }
-                        }
-                    }
-                }
-                ptr += 8 + prop_len;
-                ptr = align4(ptr);
-            },
-
-            .Nop => {},
-
-            .StructEnd => {
-                uart.write("--- End of Device Tree ---\n");
-                break;
-            },
-        }
-    }
-
-    // uart.printf("\n Root Node Props: {any}\n", .{root_node_props});
-}
-
-fn printIndent(depth: usize) void {
-    var i: usize = 0;
-    while (i < depth) : (i += 1) {
-        uart.write("  ");
-    }
 }
 
 inline fn read_cells(data_ptr: [*]const u32, index: usize, cell_count: u32) u64 {
@@ -202,4 +41,303 @@ inline fn read_cells(data_ptr: [*]const u32, index: usize, cell_count: u32) u64 
         return (high << 32) | low;
     }
     return 0;
+}
+
+pub const Fdt = struct {
+    var header: *const FdtHeader = undefined;
+    var version: u64 = undefined;
+    var totalsize: u64 = undefined;
+    var root: RootNodeProps = undefined;
+    var machine_memory: MachineMemoryInfo = undefined;
+
+    pub fn init(address: u64) void {
+        uart.write("Reading Device Tree...\n");
+        header = @as(*const FdtHeader, @ptrFromInt(address));
+        const magic = @byteSwap(header.magic);
+        if (magic != 0xd00dfeed) @panic("Invalid Device Tree magic!");
+        version = @byteSwap(header.version);
+        totalsize = @byteSwap(header.totalsize);
+        if (version < 17) @panic("Invalid Device Tree version!");
+        uart.printf(" - Version: {d}\n", .{version});
+        uart.printf(" - Total Size: {d} bytes\n", .{totalsize});
+        uart.write("Reading Memory Reservation Block...\n");
+        const mem_rsvmap = @byteSwap(header.off_mem_rsvmap) + address;
+        uart.printf(" - Block address: 0x{x}\n", .{mem_rsvmap});
+        uart.write("Reserved Regions: \n");
+        var region_count: usize = 0;
+        var ptr: usize = mem_rsvmap;
+        var entry: *FdtMemoryReservedEntry = @ptrFromInt(ptr);
+        while (true) {
+            const rsv_address = @byteSwap(entry.address);
+            const rsv_size = @byteSwap(entry.size);
+            if (rsv_address == 0 and rsv_size == 0) break;
+            uart.printf(" - Region base: 0x{x}, Size: {d} bytes\n", .{ rsv_address, rsv_size });
+            region_count += 1;
+            ptr += 16;
+            entry = @ptrFromInt(ptr);
+        }
+        uart.printf("Found {d} reserved regions.\n", .{region_count});
+        parse_structure_block();
+        if (machine_memory.size == 0) @panic("Device Tree Error: failed to get machine memory!");
+    }
+
+    pub fn get_memory_info() MachineMemoryInfo {
+        return machine_memory;
+    }
+
+    fn parse_structure_block() void {
+        const address = @intFromPtr(header);
+        const struct_offset = @byteSwap(header.off_dt_struct);
+        uart.write("Parsing Structure Block...\n");
+        uart.printf("Structure Block Address: 0x{x}", .{address + struct_offset});
+        uart.write("\nScanning Device Tree Nodes...\n");
+
+        var ptr: usize = address + struct_offset;
+
+        while (true) {
+            const token_raw = @byteSwap(@as(*const u32, @ptrFromInt(ptr)).*);
+            const token: FdtToken = @enumFromInt(token_raw);
+            ptr += 4;
+
+            switch (token) {
+                .BeginNode => {
+                    const name_ptr = @as([*]const u8, @ptrFromInt(ptr));
+
+                    var len: usize = 0;
+                    while (name_ptr[len] != 0) {
+                        len += 1;
+                    }
+
+                    if (len == 0) {
+                        ptr = parse_root_node(header, align4(ptr + len + 1));
+                        continue;
+                    }
+                    const name_slice = name_ptr[0..len];
+                    if (std.mem.startsWith(u8, name_slice, "memory@")) {
+                        ptr = parse_memoy_node(header, align4(ptr + len + 1));
+                        continue;
+                    }
+                    if (std.mem.startsWith(u8, name_slice, "virtio_mmio@")) {
+                        ptr = parse_virtio_node(header, align4(ptr + len + 1));
+                        continue;
+                    }
+                    ptr += len + 1;
+                    ptr = align4(ptr);
+                },
+
+                .Prop => {
+                    const prop_header = @as(*const extern struct {
+                        len: u32,
+                        nameoff: u32,
+                    }, @ptrFromInt(ptr));
+                    const prop_len = @byteSwap(prop_header.len);
+                    ptr += 8 + prop_len;
+                    ptr = align4(ptr);
+                },
+
+                .StructEnd => {
+                    uart.write("Scam complete!\n");
+                    break;
+                },
+
+                .EndNode => {},
+                .Nop => {},
+            }
+        }
+    }
+
+    pub fn find_node(nodename: []const u8, callback: FindNodeCallbackFn) !void {
+        if (nodename.len == 0) return error.InvalidNodeName;
+        var ptr: usize = @intFromPtr(header) + @byteSwap(header.off_dt_struct);
+
+        while (true) {
+            const token_raw = @byteSwap(@as(*const u32, @ptrFromInt(ptr)).*);
+            ptr += 4;
+            const token: FdtToken = @enumFromInt(token_raw);
+            switch (token) {
+                .BeginNode => {
+                    const name_ptr = @as([*]const u8, @ptrFromInt(ptr));
+                    var len: usize = 0;
+                    while (name_ptr[len] != 0) {
+                        len += 1;
+                    }
+                    if (len >= 0) {
+                        const name_slice = name_ptr[0..len];
+
+                        if (std.mem.startsWith(u8, name_slice, nodename)) {
+                            if (callback(ptr) == true) break;
+                        }
+                    }
+                    ptr += len + 1;
+                    ptr = align4(ptr);
+                },
+                .EndNode => {},
+                .Prop => {
+                    const prop_header: *const PropHeader = @ptrFromInt(ptr);
+                    const prop_len = @byteSwap(prop_header.len);
+                    ptr += 8 + prop_len;
+                    ptr = align4(ptr);
+                },
+                .Nop => {},
+                .StructEnd => {
+                    break;
+                },
+            }
+        }
+    }
+};
+
+inline fn parse_memoy_node(fdt_header: *const FdtHeader, addr: u64) usize {
+    uart.write("Scanning memory node...\n");
+    const fdt_addr: u64 = @intFromPtr(fdt_header);
+    var ptr: usize = addr;
+    while (true) {
+        const token_raw = @byteSwap(@as(*u32, @ptrFromInt(ptr)).*);
+        const token: FdtToken = @enumFromInt(token_raw);
+        ptr += 4;
+        switch (token) {
+            .BeginNode => {
+                const name_ptr: [*]u8 = @ptrFromInt(ptr);
+                var len: usize = 0;
+                while (name_ptr[len] != 0) {
+                    len += 1;
+                }
+                ptr += len + 1;
+                ptr = align4(ptr);
+                if (!std.mem.startsWith(u8, name_ptr[0..len], "memory@")) {
+                    break;
+                }
+            },
+            .EndNode => {
+                break;
+            },
+            .Prop => {
+                const prop_header: *const PropHeader = @ptrFromInt(ptr);
+                const prop_name_ptr: [*]const u8 = @ptrFromInt(fdt_addr + @byteSwap(fdt_header.off_dt_strings) + @byteSwap(prop_header.nameoff));
+                const prop_len = @byteSwap(prop_header.len);
+                var len: usize = 0;
+                while (prop_name_ptr[len] != 0) {
+                    len += 1;
+                }
+                if (len > 0) {
+                    const prop_name = prop_name_ptr[0..len];
+                    if (std.mem.eql(u8, prop_name, "reg")) {
+                        const reg_data = @as([*]const u32, @ptrFromInt(ptr + 8));
+                        const total_words = @byteSwap(prop_header.len) / 4;
+                        const words_per_entry = Fdt.root.address_cells + Fdt.root.size_cells;
+                        const entry_count = total_words / words_per_entry;
+                        var i: usize = 0;
+                        var word_index: usize = 0;
+                        while (i < entry_count) : (i += 1) {
+                            const base_addr = read_cells(reg_data, word_index, Fdt.root.address_cells);
+                            word_index += Fdt.root.address_cells;
+                            const size = read_cells(reg_data, word_index, Fdt.root.size_cells);
+                            word_index += Fdt.root.size_cells;
+                            Fdt.machine_memory = .{ .base = base_addr, .size = size };
+                        }
+                    }
+                }
+                ptr += 8 + prop_len;
+                ptr = align4(ptr);
+            },
+            .Nop => {},
+            .StructEnd => {
+                ptr -= 4;
+                break;
+            },
+        }
+    }
+    return ptr;
+}
+
+inline fn parse_root_node(fdt_header: *const FdtHeader, address: u64) u64 {
+    uart.write("Scanning root node...\n");
+    var ptr: u64 = address;
+    const fdt_addr: u64 = @intFromPtr(fdt_header);
+    while (true) {
+        const token_raw = @byteSwap(@as(*u32, @ptrFromInt(ptr)).*);
+        const token: FdtToken = @enumFromInt(token_raw);
+        ptr += 4;
+        switch (token) {
+            .BeginNode => {
+                ptr -= 4;
+                break;
+            },
+            .EndNode => {
+                break;
+            },
+            .Prop => {
+                const prop_header: *const PropHeader = @ptrFromInt(ptr);
+                const prop_len = @byteSwap(prop_header.len);
+                const prop_name_off = @byteSwap(prop_header.nameoff);
+                const prop_name_ptr: [*]const u8 = @ptrFromInt(prop_name_off + fdt_addr + @byteSwap(fdt_header.off_dt_strings));
+                var name_len: usize = 0;
+                while (prop_name_ptr[name_len] != 0) {
+                    name_len += 1;
+                }
+                if (std.mem.eql(u8, prop_name_ptr[0..name_len], "#size-cells")) {
+                    const prop: *const u32 = @ptrFromInt(ptr + 8);
+                    Fdt.root.size_cells = @byteSwap(@constCast(prop).*);
+                }
+                if (std.mem.eql(u8, prop_name_ptr[0..name_len], "#address-cells")) {
+                    const prop: *const u32 = @ptrFromInt(ptr + 8);
+                    Fdt.root.address_cells = @byteSwap(@constCast(prop).*);
+                }
+                ptr += 8 + prop_len;
+                ptr = align4(ptr);
+            },
+            .Nop => {},
+            .StructEnd => {
+                ptr -= 4;
+                break;
+            },
+        }
+    }
+    return ptr;
+}
+
+inline fn parse_virtio_node(fdt_header: *const FdtHeader, addr: u64) u64 {
+    var ptr = addr;
+    const fdt_addr: u64 = @intFromPtr(fdt_header);
+    while (true) {
+        const token_raw = @byteSwap(@as(*u32, @ptrFromInt(ptr)).*);
+        const token: FdtToken = @enumFromInt(token_raw);
+        ptr += 4;
+        switch (token) {
+            .BeginNode => {
+                ptr -= 4;
+                break;
+            },
+            .EndNode => {
+                ptr -= 4;
+                break;
+            },
+            .Prop => {
+                const prop_header: *const PropHeader = @ptrFromInt(ptr);
+                const prop_len = @byteSwap(prop_header.len);
+                const prop_name_off = @byteSwap(prop_header.nameoff);
+                const prop_name_ptr: [*]const u8 = @ptrFromInt(prop_name_off + fdt_addr + @byteSwap(fdt_header.off_dt_strings));
+                var name_len: usize = 0;
+                while (prop_name_ptr[name_len] != 0) {
+                    name_len += 1;
+                }
+                const name_slice = prop_name_ptr[0..name_len];
+                if (std.mem.eql(u8, name_slice, "reg")) {
+                    const reg_data: [*]const u32 = @ptrFromInt(ptr + @sizeOf(PropHeader));
+                    const base_addr = read_cells(reg_data, 0, Fdt.root.address_cells);
+                    const size = read_cells(reg_data, Fdt.root.address_cells, Fdt.root.size_cells);
+                    uart.printf("VirtIO Slot found -> base: 0x{x}, size: 0x{x}\n", .{ base_addr, size });
+                }
+
+                ptr += 8 + prop_len;
+                ptr = align4(ptr);
+            },
+            .StructEnd => {
+                ptr -= 4;
+                break;
+            },
+            .Nop => {},
+        }
+    }
+    return ptr;
 }
