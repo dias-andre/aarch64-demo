@@ -1,6 +1,6 @@
 const uart = @import("./uart.zig");
+const virtio = @import("./virtio.zig");
 const std = @import("std");
-
 const FdtHeader = extern struct {
     magic: u32,
     totalsize: u32,
@@ -326,7 +326,8 @@ inline fn parse_virtio_node(fdt_header: *const FdtHeader, addr: u64) u64 {
                     const reg_data: [*]const u32 = @ptrFromInt(ptr + @sizeOf(PropHeader));
                     const base_addr = read_cells(reg_data, 0, Fdt.root.address_cells);
                     const size = read_cells(reg_data, Fdt.root.address_cells, Fdt.root.size_cells);
-                    uart.printf("VirtIO Slot found -> base: 0x{x}, size: 0x{x}\n", .{ base_addr, size });
+                    // uart.printf("VirtIO Slot found -> base: 0x{x}, size: 0x{x}\n", .{ base_addr, size });
+                    virtio.register_slot(base_addr, size);
                 }
 
                 ptr += 8 + prop_len;

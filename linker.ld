@@ -9,14 +9,14 @@ SECTIONS
     *(.text)
   }
 
-  .rodata : {
+  .rodata : ALIGN(4096) {
     *(.rodata .rodata.*)
   }
 
-  .data : { 
+  .data : ALIGN(4096) { 
     *(.data) 
   }
-  .bss : ALIGN(16) {
+  .bss (NOLOAD) : {
     __bss_start = .;
     *(.bss .bss.*)
     __bss_end = .;
