@@ -13,9 +13,7 @@ export fn bootmain(dtb: u64) callconv(.c) noreturn {
     dt.Fdt.init(dtb);
     const machine_memory = dt.Fdt.get_memory_info();
     uart.printf("Machine Memory: Start 0x{x}, Size: {d} bytes\n", .{ machine_memory.base, machine_memory.size });
-    mem.BuddyAllocator.init_buddy(machine_memory.base, machine_memory.size);
-    mem.test_buddy();
-    mem.enable_paging(machine_memory.base);
+    mem.init(machine_memory.base, machine_memory.size);
     uart.write("Entering idle loop...");
     while (true) {}
 }

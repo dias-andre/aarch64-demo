@@ -1,17 +1,15 @@
+const uart = @import("./uart.zig");
 const mem = @import("./memory.zig");
 
 inline fn get_l0_index(addr: usize) usize {
     return (addr >> 39) & 0x1FF;
 }
-
 inline fn get_l1_index(addr: usize) usize {
     return (addr >> 30) & 0x1FF;
 }
-
 inline fn get_l2_index(addr: usize) usize {
     return (addr >> 21) & 0x1FF;
 }
-
 inline fn get_l3_index(addr: usize) usize {
     return (addr >> 12) & 0x1FF;
 }
@@ -76,6 +74,9 @@ pub fn map_page(table_addr: u64, v_addr: usize, p_addr: usize, flags: usize) voi
     const l1 = get_next_table(&l0.entries[idx_l0]);
     const l2 = get_next_table(&l1.entries[idx_l1]);
     const l3 = get_next_table(&l2.entries[idx_l2]);
+
+    if ((l3.entries[idx_l3] & Flags.PTE_VALID) != 0) return;
+
     l3.entries[idx_l3] = p_addr | Flags.PTE_VALID | Flags.PTE_PAGE | Flags.PTE_AF | flags;
 }
 
