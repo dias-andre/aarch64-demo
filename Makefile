@@ -7,7 +7,7 @@ CLEAN_TARGET=zig-out .zig-cache $(DISK) qemu.dts
 
 QEMU_CMD = qemu-system-aarch64 -M virt -cpu cortex-a57 -kernel $(BIN) -nographic \
 		-drive file=$(DISK),format=raw,if=none,id=disk \
-		-device virtio-blk-device,drive=disk
+		-device virtio-blk-device,drive=disk -global virtio-mmio.force-legacy=false
 
 all: $(BUILD_DIR) $(BIN)
 
@@ -23,7 +23,7 @@ $(DISK):
 
 qemu.dts:
 	@echo "Use 'cat qemu.dts' to read the Device Tree String"
-	qemu-system-aarch64 -M virt -cpu cortex-a57 -nographic -machine dumpdtb=qemu.dtb
+	$(QEMU_CMD) -machine dumpdtb=qemu.dtb
 	dtc -I dtb -O dts -o qemu.dts qemu.dtb
 	rm qemu.dtb
 
