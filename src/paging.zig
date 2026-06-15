@@ -22,7 +22,7 @@ const PageTable = extern struct {
 };
 
 fn alloc_page_table() *PageTable {
-    const ptr = mem.BuddyAllocator.alloc_pages(0) orelse @panic("OOM: Failed to allocate memory to Page Table!");
+    const ptr = mem.Buddy.alloc_pages(0) orelse @panic("OOM: Failed to allocate memory to Page Table!");
     var page_table: *PageTable = @ptrFromInt(ptr);
     page_table.clear();
     return page_table;
