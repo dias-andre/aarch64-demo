@@ -9,7 +9,7 @@ QEMU_CMD = qemu-system-aarch64 -M virt -cpu cortex-a57 -kernel $(BIN) -nographic
 		-drive file=$(DISK),format=raw,if=none,id=disk \
 		-device virtio-blk-device,drive=disk -global virtio-mmio.force-legacy=false
 
-all: $(BUILD_DIR) $(BIN)
+all: $(DISK) $(BIN)
 
 $(ELF): $(BIN)
 
@@ -19,7 +19,10 @@ $(BIN): $(ZIG_SOURCES) $(ASM_SOURCES) linker.ld build.zig
 	ls -l $(BIN)
 
 $(DISK):
-	dd if=/dev/zero of=$(DISK) bs=1048576 count=100
+	@echo "Creating disk file..."
+	dd if=/dev/zero of=$(DISK) bs=1M count=100
+	@echo "Formatting to ext2..."
+	mke2fs -E revision=0 -d ./disk-model -F $(DISK)
 
 qemu.dts:
 	@echo "Use 'cat qemu.dts' to read the Device Tree String"
