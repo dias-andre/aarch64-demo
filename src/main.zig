@@ -4,6 +4,7 @@ const traps = @import("./traps.zig");
 const dt = @import("./device_tree.zig");
 const mem = @import("./memory.zig");
 const virtio = @import("./virtio.zig");
+const fs = @import("./fs.zig");
 
 export fn bootmain(dtb: u64) callconv(.c) noreturn {
     uart.write("Boot main!\n");
@@ -16,6 +17,7 @@ export fn bootmain(dtb: u64) callconv(.c) noreturn {
     uart.printf("Machine Memory: Start 0x{x}, Size: {d} bytes\n", .{ machine_memory.base, machine_memory.size });
     mem.init(machine_memory.base, machine_memory.size);
     virtio.init();
+    fs.init();
     uart.write("Entering idle loop...");
     while (true) {}
 }
