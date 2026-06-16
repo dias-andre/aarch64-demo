@@ -13,8 +13,8 @@ pub fn write(str: []const u8) void {
     }
 }
 
+var buf: [512]u8 = undefined;
 pub fn printf(comptime fmt: []const u8, args: anytype) void {
-    var buf: [256]u8 = undefined;
     const msg = std.fmt.bufPrint(&buf, fmt, args) catch {
         write("## printf error: Buffer Overflow");
         return;
