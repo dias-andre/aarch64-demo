@@ -2,6 +2,7 @@ const std = @import("std");
 const uart = @import("./uart.zig");
 const paging = @import("./paging.zig");
 const mem = @import("./memory.zig");
+const disk = @import("./disk.zig");
 
 const MAX_VIRTIO_SLOTS: usize = 32;
 
@@ -89,7 +90,17 @@ fn search_disk() void {
         }
     }
     VirtIO_Block.prepare(global_disk) catch @panic("Failed to prepare VirtIO Block.");
-    test_virtio_block(global_disk.*);
+    // test_virtio_block(global_disk.*);
+    disk.set_root_disk(.{
+        .context = undefined,
+        .interface = .{
+            .read_sectors_fn = &v_read_sectors,
+            .write_sectors_fn = &v_write_sectors,
+        },
+        .metadata = .{
+            .sector_size = 512,
+        },
+    });
 }
 
 pub const VirtIO_Block = struct {
@@ -205,7 +216,9 @@ pub const VirtIO_Block = struct {
         uart.write("Handshake complete!\n");
     }
 
-    pub inline fn read_sector(mmio_base: usize, sector_num: u64, dest_buffer: []u8) bool {
+    pub inline fn read_sectors(mmio_base: usize, sector_num: u64, sector_count: u32, dest_buffer: []u8) bool {
+        if (sector_count == 0) return false;
+
         var req_header = Header{
             .type = @intFromEnum(Request.Input),
             .sector = sector_num,
@@ -220,7 +233,7 @@ pub const VirtIO_Block = struct {
         };
         desc_table[1] = .{
             .addr = @intFromPtr(dest_buffer.ptr),
-            .len = @as(u32, @intCast(dest_buffer.len)),
+            .len = 512 * sector_count,
             .flags = DescFlags.NEXT | DescFlags.WRITE,
             .next = 2,
         };
@@ -246,7 +259,8 @@ pub const VirtIO_Block = struct {
         return false;
     }
 
-    pub inline fn write_sector(mmio_base: usize, sector_num: u64, src_buffer: []const u8) bool {
+    pub inline fn write_sectors(mmio_base: usize, sector_num: u64, sector_count: u32, src_buffer: []const u8) bool {
+        if (sector_count == 0) return false;
         var req_header = Header{
             .type = @intFromEnum(Request.Output),
             .sector = sector_num,
@@ -285,6 +299,14 @@ pub const VirtIO_Block = struct {
     }
 };
 
+pub fn v_read_sectors(_: *anyopaque, sector_num: u64, sector_count: u32, buff: []u8) bool {
+    return VirtIO_Block.read_sectors(global_disk.base, sector_num, sector_count, buff);
+}
+
+pub fn v_write_sectors(_: *anyopaque, sector_num: u64, sector_count: u32, buff: []const u8) bool {
+    return VirtIO_Block.write_sectors(global_disk.base, sector_num, sector_count, buff);
+}
+
 pub fn test_virtio_block(device: VirtIO) void {
     uart.write("Testing VirtioBlock...\n");
     var buffer: [512]u8 = undefined;
@@ -292,18 +314,18 @@ pub fn test_virtio_block(device: VirtIO) void {
     buffer[0] = 12;
     buffer[1] = 1;
     uart.write(" Writing 12 and 1 to sector 0...\n");
-    const write_result = VirtIO_Block.write_sector(device.base, 0, &buffer);
+    const write_result = VirtIO_Block.write_sectors(device.base, 0, 1, &buffer);
     if (!write_result) @panic("Failed to write sector 0");
     uart.write(" Writing complete! Cleaning buffer...\n");
     @memset(&buffer, 0);
     uart.write(" Buffer clean! Reading from sector 0...\n");
-    const read_result = VirtIO_Block.read_sector(device.base, 0, &buffer);
+    const read_result = VirtIO_Block.read_sectors(device.base, 0, 1, &buffer);
     if (!read_result) @panic("Failed to read from sector 0");
     if (buffer[0] == 12 and buffer[1] == 1) {
         uart.printf("Test complete! Buffer: [{d}, {d}, {d}]\n", .{ buffer[0], buffer[1], buffer[2] });
         const msg = "Hello disk!\n";
         @memcpy(buffer[0..msg.len], msg);
-        _ = VirtIO_Block.write_sector(device.base, 0, &buffer);
+        _ = VirtIO_Block.write_sectors(device.base, 0, 1, &buffer);
         return;
     }
     uart.write("TEST FAILED!\n");
