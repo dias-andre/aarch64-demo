@@ -391,9 +391,5 @@ pub fn init() void {
     fs_allocator = fba_state.allocator();
 
     _ = Ext2.init();
-
-    const hello_fd = fetch_file("/hello.txt") catch @panic("Failed to get hello.txt");
-    const file_buf = fs_allocator.alloc(u8, hello_fd.size) catch @panic("Failed to allocate buffer to hello FileDescriptor");
-    const bytes_read = hello_fd.load(file_buf) catch @panic("Failed to read /hello.txt");
-    uart.printf("Read {d} bytes from /hello.txt:\n {s}\n", .{ bytes_read, file_buf });
+    uart.write("Filesystem initialized!\n");
 }
