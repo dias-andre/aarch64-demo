@@ -36,6 +36,10 @@ pub fn init(ram_base: u64, ram_limit: u64) void {
     enable_paging(memory_start, memory_size);
 }
 
+pub fn map_page(v_addr: usize, p_addr: u64) void {
+    paging.map_page(global_l0, v_addr, p_addr, paging.Flags.PAGE_KERNEL_CODE);
+}
+
 fn enable_paging(ram_base: u64, ram_size: u64) void {
     uart.write("Enabling paging...\n");
     const page_l0 = Buddy.alloc_pages(0) orelse @panic("OOM: Failed to allocate L0!");
