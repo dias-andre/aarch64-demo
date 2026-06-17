@@ -1,0 +1,8 @@
+build/
+zig-out/
+.zig-cache/
+disk-model/boot/*
+!disk-model/boot/.gitkeep
+*.dts
+*.dtb
+*.img

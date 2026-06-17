@@ -1,6 +1,8 @@
 build/
 zig-out/
 .zig-cache/
+filesystem-model/boot/*
+!filesystem-model/boot/.gitkeep
 *.dts
 *.dtb
 *.img

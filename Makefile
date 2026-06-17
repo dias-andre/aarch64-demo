@@ -1,54 +1,41 @@
-ASM_SOURCES=$(shell find src -name "*.S")
-ZIG_SOURCES=$(shell find src -name "*.zig")
-ELF=zig-out/bin/boot.elf
-BIN=zig-out/bin/boot.bin
-DISK=disk.img
-CLEAN_TARGET=zig-out .zig-cache $(DISK) qemu.dts
-
-QEMU_CMD = qemu-system-aarch64 -M virt -cpu cortex-a57 -kernel $(BIN) -nographic \
+BUILD_DIR = build
+BOOTLOADER = $(BUILD_DIR)/bootloader
+KERNEL_ELF = $(BUILD_DIR)/kernel.elf
+DISK = filesystem.img
+QEMU_CMD = qemu-system-aarch64 -M virt -cpu cortex-a57 -kernel $(BOOTLOADER) -nographic \
 		-drive file=$(DISK),format=raw,if=none,id=disk \
 		-device virtio-blk-device,drive=disk -global virtio-mmio.force-legacy=false
 
-all: $(DISK) $(BIN)
+CLEAN_TARGET = $(BUILD_DIR) $(DISK)
 
-$(ELF): $(BIN)
+all: $(DISK) $(KERNEL_ELF) $(BOOTLOADER)
 
-$(BIN): $(ZIG_SOURCES) $(ASM_SOURCES) linker.ld build.zig
-	@echo "Compiling with Zig Build System..."
-	zig build
-	ls -lh $(BIN)
+reset_fs_model:
+	rm -rf filesystem-model/boot/*
 
-$(DISK): $(BIN)
-	@echo "Creating disk file with 100Mb..."
+$(BUILD_DIR):
+	mkdir -p build
+
+$(BOOTLOADER): $(BUILD_DIR)
+	@echo "Building bootloader"
+	cd bootloader && zig build -Doptimize=ReleaseSafe
+	cp bootloader/zig-out/bin/boot.bin $(BOOTLOADER)
+
+$(KERNEL_ELF): $(BUILD_DIR)
+	@echo "Building kernel"
+	cd kernel && zig build
+	cp kernel/zig-out/bin/kernel.elf $(KERNEL_ELF)
+
+$(DISK): reset_fs_model $(BOOTLOADER) $(KERNEL_ELF)
+	@echo "Creating disk with 100MB"
 	dd if=/dev/zero of=$(DISK) bs=1M count=100
+	cp $(KERNEL_ELF) filesystem-model/boot/kernel
+	cp $(BOOTLOADER) filesystem-model/boot/starter
 	@echo "Formatting to ext2..."
-	mke2fs -E revision=0 -d ./disk-model -F $(DISK)
-	@echo "Inserting bootloader binary..."
-	debugfs -w -R "write ./$(BIN) /boot/starter" $(DISK)
+	mke2fs -E revision=0 -d filesystem-model -F $(DISK)
 
-qemu.dts: $(DISK)
-	@echo "Use 'cat qemu.dts' to read the Device Tree String"
-	$(QEMU_CMD) -machine dumpdtb=qemu.dtb
-	dtc -I dtb -O dts -o qemu.dts qemu.dtb
-	rm qemu.dtb
-
-run: $(DISK) $(BIN)
-	@echo "UART output: "
+run: $(DISK) $(BOOTLOADER) $(KERNEL_ELF)
 	$(QEMU_CMD)
 
-release:
-	@echo "Compiling bootloader to release version..."
-	zig build -Doptimize=ReleaseSmall
-	ls -lh $(BIN)
-
-int: $(BIN) $(DISK)
-	$(QEMU_CMD) -d int
-
-debug: $(DISK)
-	@echo "Use 'gdb $(ELF)'"
-	rm -rf zig-out
-	zig build -Doptimize=Debug
-	$(QEMU_CMD) -s -S
-
-clean:
-	rm -rf $(CLEAN_TARGET)
+clean: reset_fs_model
+	rm -rf CLEAN_TARGET
