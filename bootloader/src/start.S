@@ -72,10 +72,13 @@ enable_mmu:
   ldr x1, =0xFF00
   msr mair_el1, x1
 
-  ldr x1, =0x30000010
+  ldr x1, =0x290101010
   msr tcr_el1, x1
 
   msr ttbr0_el1, x0
+  msr ttbr1_el1, x0
+
+  isb
 
   mrs x0, sctlr_el1
   orr x0, x0, #1
