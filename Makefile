@@ -16,23 +16,30 @@ $(ELF): $(BIN)
 $(BIN): $(ZIG_SOURCES) $(ASM_SOURCES) linker.ld build.zig
 	@echo "Compiling with Zig Build System..."
 	zig build
-	ls -l $(BIN)
+	ls -lh $(BIN)
 
-$(DISK):
-	@echo "Creating disk file..."
+$(DISK): $(BIN)
+	@echo "Creating disk file with 100Mb..."
 	dd if=/dev/zero of=$(DISK) bs=1M count=100
 	@echo "Formatting to ext2..."
 	mke2fs -E revision=0 -d ./disk-model -F $(DISK)
+	@echo "Inserting bootloader binary..."
+	debugfs -w -R "write ./$(BIN) /boot/starter" $(DISK)
 
-qemu.dts:
+qemu.dts: $(DISK)
 	@echo "Use 'cat qemu.dts' to read the Device Tree String"
 	$(QEMU_CMD) -machine dumpdtb=qemu.dtb
 	dtc -I dtb -O dts -o qemu.dts qemu.dtb
 	rm qemu.dtb
 
-run: $(BIN) $(DISK)
+run: $(DISK) $(BIN)
 	@echo "UART output: "
 	$(QEMU_CMD)
+
+release:
+	@echo "Compiling bootloader to release version..."
+	zig build -Doptimize=ReleaseSmall
+	ls -lh $(BIN)
 
 int: $(BIN) $(DISK)
 	$(QEMU_CMD) -d int
