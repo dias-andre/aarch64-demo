@@ -89,5 +89,5 @@ message: .asciz "Hello World from ARM64 hardware!\n"
 .section .bss
 .align 4
   stack:
-    .space 16384
+    .space 65536
   stack_top:
