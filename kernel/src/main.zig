@@ -1,15 +1,19 @@
 const std = @import("std");
 const uart = @import("./uart.zig");
 const traps = @import("./traps.zig");
+const dt = @import("./device_tree.zig");
+const mem = @import("./memory.zig");
 
 export fn kernelmain(dtb: u64) callconv(.c) noreturn {
     uart.write("\n=== Reached kernel main! ===\n\n");
     uart.write("Loading all traps (interrupt handlers)...\n");
     traps.load_alltraps();
-    uart.write("Load complete! Kernel and User handlers were online!\n");
-    if (dtb == 0) @panic("Invalid device tree address!");
-    uart.write("Mapping hardware by Device Tree...\n");
-
+    uart.write("Load complete. Kernel and User handlers initialized.\n");
+    const phys_addr = mem.translate_v(mem.KERNEL_OFFSET);
+    uart.printf("Kernel physical address: 0x{x}\n", .{phys_addr});
+    dt.Fdt.init(dtb);
+    mem.init();
+    mem.update_pointers();
     uart.write("Entering idle loop...\n");
     while (true) {
         asm volatile ("wfi");

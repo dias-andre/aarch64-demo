@@ -10,9 +10,14 @@
 
 _start:
   mov x19, x0
+
   mrs x1, mpidr_el1
   and x1, x1, #3
-  cbz x1, idle
+  cbz x1, entry
+
+idle:
+  wfe
+  b idle
 
 entry:
   ldr x0, =stack_top
@@ -41,10 +46,6 @@ jump:
   mov x0, x19
   bl kernelmain
 
-idle:
-  wfe
-  b idle
-
 print_string:
   ldr x1, =UART_BASE
 
@@ -64,8 +65,26 @@ end_print:
   ldr x1, =UART_BASE
   ret
 
+.section ".text"
+.global load_page_table
+load_page_table:
+  ldr x1, =0xFF00
+  msr mair_el1, x1
+
+  ldr x1, =0x290101010
+  msr tcr_el1, x1
+  isb
+
+  msr ttbr1_el1, x0
+  isb
+
+  tlbi vmalle1is
+  dsb ish
+  isb
+  ret
+
 .section ".rodata"
-  message: .asciz "Reached kernel entry!"
+  message: .asciz "Reached kernel entry!\n"
 
 .section ".bss"
 .align 4
