@@ -4,7 +4,7 @@ KERNEL_VMA = 0xFFFFFFFF80000000;
 
 SECTIONS {
   . = KERNEL_VMA;
-  vma_start = .;
+  _kernel_vma_start = .;
   .text : {
     KEEP(*(.text.entry))
     *(.text)
@@ -23,7 +23,7 @@ SECTIONS {
     *(.bss*)
     __bss_end = .;
   }
-  vma_end = .;
+  _kernel_vma_end = .;
 
   /DISCARD/ : {
       *(.eh_frame*)
