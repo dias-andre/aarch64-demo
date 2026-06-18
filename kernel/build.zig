@@ -1,7 +1,7 @@
 const std = @import("std");
 
 pub fn build(b: *std.Build) void {
-    const opt_selected = b.option(std.builtin.OptimizeMode, "optimize", "Select Optimize Mode") orelse .ReleaseSafe;
+    const opt_selected = b.option(std.builtin.OptimizeMode, "optimize", "Select Optimize Mode") orelse .ReleaseSmall;
     var maintarget_query = std.Target.Query{
         .cpu_arch = .aarch64,
         .os_tag = .freestanding,
@@ -19,6 +19,7 @@ pub fn build(b: *std.Build) void {
         .optimize = opt_selected,
     });
     mainmodule.addAssemblyFile(b.path("src/entry.S"));
+    mainmodule.addAssemblyFile(b.path("src/trapasm.S"));
     mainmodule.pic = false;
     mainmodule.stack_check = false;
     mainmodule.stack_protector = false;
