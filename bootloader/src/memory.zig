@@ -1,6 +1,7 @@
 const std = @import("std");
 const paging = @import("./paging.zig");
 const uart = @import("./uart.zig");
+const dt = @import("./device_tree.zig");
 
 pub const PAGE_SIZE: u64 = 4096;
 const MAX_ORDER: u64 = 11;
@@ -31,7 +32,12 @@ extern fn enable_mmu(l0: u64) callconv(.c) void;
 pub fn init(ram_base: u64, ram_limit: u64) void {
     memory_start = ram_base;
     memory_size = ram_limit;
-    Buddy.init_buddy(memory_start, memory_size);
+    const dtb_start = dt.Fdt.get_ptr();
+    const dtb_size = dt.Fdt.get_size();
+    Buddy.init_buddy(memory_start, memory_size, dtb_start, dtb_size);
+    uart.write("Reserving Device Tree memory...\n");
+    Buddy.reserve(dtb_start, dtb_size);
+    uart.write("Device Tree memory reserved!\n");
     test_buddy();
     enable_paging(memory_start, memory_size);
 }
@@ -66,23 +72,20 @@ pub inline fn page_dir() u64 {
 
 pub const Buddy = struct {
     var free_lists: [MAX_ORDER]?*FreeBlock = .{null} ** MAX_ORDER;
-    fn init_buddy(ram_base: u64, ram_size: u64) void {
-        uart.write("Initializing Buddy Allocator...\n");
+    fn init_buddy(ram_base: u64, ram_size: u64, dtb_start: u64, dtb_size: u64) void {
+        uart.write("Initializing Buddy Allocator safely...\n");
         const code_end_addr = @intFromPtr(&_code_end);
-
-        const max_block_size = PAGE_SIZE * (1 << (MAX_ORDER - 1));
-        var current_addr = align_up(code_end_addr, max_block_size);
+        var current_addr = align_up(code_end_addr, PAGE_SIZE);
         const ram_end = ram_base + ram_size;
 
-        var created_blocks: usize = 0;
-        while (current_addr + max_block_size <= ram_end) {
-            const block = @as(*FreeBlock, @ptrFromInt(current_addr));
-            block.next = free_lists[MAX_ORDER - 1];
-            free_lists[MAX_ORDER - 1] = block;
-            current_addr += max_block_size;
-            created_blocks += 1;
+        const dtb_end = dtb_start + dtb_size;
+
+        while (current_addr < ram_end) : (current_addr += PAGE_SIZE) {
+            if (current_addr >= dtb_start and current_addr < dtb_end) {
+                continue;
+            }
+            Buddy.free_pages(current_addr, 0);
         }
-        uart.printf("- {d} blocks of 4MB created.\n", .{created_blocks});
     }
 
     pub fn alloc_pages(order: usize) ?usize {
@@ -143,6 +146,70 @@ pub const Buddy = struct {
         const final_block = @as(*FreeBlock, @ptrFromInt(current_addr));
         final_block.next = free_lists[current_order];
         free_lists[current_order] = final_block;
+    }
+
+    fn reserve_page(target_page: u64) void {
+        var found_order: usize = 0;
+        var found_block_addr: usize = 0;
+        var found = false;
+
+        var order: usize = 0;
+
+        while (order < MAX_ORDER) : (order += 1) {
+            var prev_ptr: ?*FreeBlock = null;
+            var curr_ptr = free_lists[order];
+            const block_size = PAGE_SIZE * (@as(usize, 1) << @intCast(order));
+
+            while (curr_ptr) |node| {
+                const node_addr = @intFromPtr(node);
+                if (target_page >= node_addr and target_page < node_addr + block_size) {
+                    if (prev_ptr) |prev| {
+                        prev.next = node.next;
+                    } else {
+                        free_lists[order] = node.next;
+                    }
+                    found_block_addr = node_addr;
+                    found_order = order;
+                    found = true;
+                    break;
+                }
+                prev_ptr = node;
+                curr_ptr = node.next;
+            }
+            if (found) break;
+        }
+        if (!found) return;
+
+        var current_addr = found_block_addr;
+        var current_order = found_order;
+
+        while (current_order > 0) {
+            current_order -= 1;
+            const split_size = PAGE_SIZE * (@as(usize, 1) << @intCast(current_order));
+            const left_addr = current_addr;
+            const right_addr = current_addr + split_size;
+
+            if (target_page < right_addr) {
+                const right_block = @as(*FreeBlock, @ptrFromInt(right_addr));
+                right_block.next = free_lists[current_order];
+                free_lists[current_order] = right_block;
+            } else {
+                const left_block = @as(*FreeBlock, @ptrFromInt(left_addr));
+                left_block.next = free_lists[current_order];
+                free_lists[current_order] = left_block;
+                current_addr = right_addr;
+            }
+        }
+    }
+
+    pub fn reserve(start: usize, size: usize) void {
+        const align_start = (start / PAGE_SIZE) * PAGE_SIZE;
+        const align_end = ((start + size + PAGE_SIZE - 1) / PAGE_SIZE) * PAGE_SIZE;
+
+        var current_page = align_start;
+        while (current_page < align_end) : (current_page += PAGE_SIZE) {
+            reserve_page(current_page);
+        }
     }
 };
 

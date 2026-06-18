@@ -50,6 +50,14 @@ pub const Fdt = struct {
     var root: RootNodeProps = undefined;
     var machine_memory: MachineMemoryInfo = undefined;
 
+    pub inline fn get_ptr() u64 {
+        return @intFromPtr(header);
+    }
+
+    pub inline fn get_size() u64 {
+        return totalsize;
+    }
+
     pub fn init(address: u64) void {
         uart.write("Reading Device Tree...\n");
         header = @as(*const FdtHeader, @ptrFromInt(address));
