@@ -33,7 +33,7 @@ inline fn align4(addr: usize) usize {
     return (addr + 3) & ~@as(usize, 3);
 }
 
-inline fn read_cells(data_ptr: [*]const u32, index: usize, cell_count: u32) u64 {
+inline fn readCells(data_ptr: [*]const u32, index: usize, cell_count: u32) u64 {
     if (cell_count == 1) {
         return @as(u64, @byteSwap(data_ptr[index]));
     } else if (cell_count == 2) {
@@ -79,7 +79,7 @@ pub const Fdt = struct {
         version = @byteSwap(header.version);
         totalsize = @byteSwap(header.totalsize);
 
-        kmem.StaticLowMemoryZones.register_zone(.{ .base = address, .size = totalsize });
+        kmem.StaticLowMemoryZones.registerZone(.{ .base = address, .size = totalsize });
 
         if (version < 17) @panic("Invalid Device Tree version!");
         uart.printf(" - Version: {d}\n", .{version});
@@ -129,12 +129,12 @@ pub const Fdt = struct {
                     }
 
                     if (len == 0) {
-                        ptr = parse_root_node(header, align4(ptr + len + 1));
+                        ptr = parseRootNode(header, align4(ptr + len + 1));
                         continue;
                     }
                     const name_slice = name_ptr[0..len];
                     if (std.mem.startsWith(u8, name_slice, "memory@")) {
-                        ptr = parse_memoy_node(header, align4(ptr + len + 1));
+                        ptr = parseMemoryNode(header, align4(ptr + len + 1));
                         break;
                     }
                     ptr += len + 1;
@@ -163,7 +163,7 @@ pub const Fdt = struct {
         uart.write("Parse complete!\n");
     }
 
-    fn parse_structure_block() void {
+    fn parseStructureBlock() void {
         const address = @intFromPtr(header);
         const struct_offset = @byteSwap(header.off_dt_struct);
         uart.write("Parsing Structure Block...\n");
@@ -187,16 +187,16 @@ pub const Fdt = struct {
                     }
 
                     if (len == 0) {
-                        ptr = parse_root_node(header, align4(ptr + len + 1));
+                        ptr = parseRootNode(header, align4(ptr + len + 1));
                         continue;
                     }
                     const name_slice = name_ptr[0..len];
                     // if (std.mem.startsWith(u8, name_slice, "memory@")) {
-                    //     ptr = parse_memoy_node(header, align4(ptr + len + 1));
+                    //     ptr = parseMemoryNode(header, align4(ptr + len + 1));
                     //     continue;
                     // }
                     if (std.mem.startsWith(u8, name_slice, "virtio_mmio@")) {
-                        ptr = parse_virtio_node(header, align4(ptr + len + 1));
+                        ptr = parseVirtioNode(header, align4(ptr + len + 1));
                         continue;
                     }
                     ptr += len + 1;
@@ -224,7 +224,7 @@ pub const Fdt = struct {
         }
     }
 
-    pub fn find_node(nodename: []const u8, callback: FindNodeCallbackFn) !void {
+    pub fn findNode(nodename: []const u8, callback: FindNodeCallbackFn) !void {
         if (nodename.len == 0) return error.InvalidNodeName;
         var ptr: usize = @intFromPtr(header) + @byteSwap(header.off_dt_struct);
 
@@ -265,7 +265,7 @@ pub const Fdt = struct {
     }
 };
 
-inline fn parse_memoy_node(fdt_header: *const FdtHeader, addr: u64) usize {
+inline fn parseMemoryNode(fdt_header: *const FdtHeader, addr: u64) usize {
     uart.write("Scanning memory node...\n");
     const fdt_addr: u64 = @intFromPtr(fdt_header);
     var ptr: usize = addr;
@@ -307,9 +307,9 @@ inline fn parse_memoy_node(fdt_header: *const FdtHeader, addr: u64) usize {
                         var i: usize = 0;
                         var word_index: usize = 0;
                         while (i < entry_count) : (i += 1) {
-                            const base_addr = read_cells(reg_data, word_index, Fdt.root.address_cells);
+                            const base_addr = readCells(reg_data, word_index, Fdt.root.address_cells);
                             word_index += Fdt.root.address_cells;
-                            const size = read_cells(reg_data, word_index, Fdt.root.size_cells);
+                            const size = readCells(reg_data, word_index, Fdt.root.size_cells);
                             word_index += Fdt.root.size_cells;
                             Fdt.machine_memory = .{ .base = base_addr, .size = size };
                         }
@@ -328,7 +328,7 @@ inline fn parse_memoy_node(fdt_header: *const FdtHeader, addr: u64) usize {
     return ptr;
 }
 
-inline fn parse_root_node(fdt_header: *const FdtHeader, address: u64) u64 {
+inline fn parseRootNode(fdt_header: *const FdtHeader, address: u64) u64 {
     uart.write("Scanning root node...\n");
     var ptr: u64 = address;
     const fdt_addr: u64 = @intFromPtr(fdt_header);
@@ -374,7 +374,7 @@ inline fn parse_root_node(fdt_header: *const FdtHeader, address: u64) u64 {
     return ptr;
 }
 
-inline fn parse_virtio_node(fdt_header: *const FdtHeader, addr: u64) u64 {
+inline fn parseVirtioNode(fdt_header: *const FdtHeader, addr: u64) u64 {
     var ptr = addr;
     const fdt_addr: u64 = @intFromPtr(fdt_header);
     while (true) {
@@ -402,8 +402,8 @@ inline fn parse_virtio_node(fdt_header: *const FdtHeader, addr: u64) u64 {
                 const name_slice = prop_name_ptr[0..name_len];
                 if (std.mem.eql(u8, name_slice, "reg")) {
                     const reg_data: [*]const u32 = @ptrFromInt(ptr + @sizeOf(PropHeader));
-                    const base_addr = read_cells(reg_data, 0, Fdt.root.address_cells);
-                    const size = read_cells(reg_data, Fdt.root.address_cells, Fdt.root.size_cells);
+                    const base_addr = readCells(reg_data, 0, Fdt.root.address_cells);
+                    const size = readCells(reg_data, Fdt.root.address_cells, Fdt.root.size_cells);
                     uart.printf("VirtIO Slot found -> base: 0x{x}, size: 0x{x}\n", .{ base_addr, size });
                     // virtio.register_slot(base_addr, size);
                 }

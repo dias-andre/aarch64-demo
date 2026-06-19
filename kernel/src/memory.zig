@@ -11,11 +11,6 @@ pub const PAGE_SIZE: u64 = 4096;
 pub const KERNEL_OFFSET: usize = 0xFFFFFFFF80000000;
 pub const HF_OFFSET: usize = 0xFFFF800000000000;
 
-const FreeBlock = extern struct {
-    next: ?*FreeBlock,
-};
-
-var global_l0: u64 = undefined;
 var memory_start: u64 = undefined;
 var memory_size: u64 = undefined;
 
@@ -24,14 +19,15 @@ var v_kernel_end: usize = undefined;
 var p_kernel_start: u64 = undefined;
 var p_kernel_end: u64 = undefined;
 
+var global_l0: u64 = undefined;
 var heap_state: HeapAllocator = undefined;
 
-pub inline fn align_up(addr: usize, alignment: usize) usize {
+pub inline fn alignUp(addr: usize, alignment: usize) usize {
     std.debug.assert((alignment & (alignment - 1)) == 0);
     return (addr + alignment - 1) & ~(alignment - 1);
 }
 
-pub inline fn align_down(addr: usize, alignment: usize) usize {
+pub inline fn alignDown(addr: usize, alignment: usize) usize {
     std.debug.assert((alignment & (alignment - 1)) == 0);
     return addr & ~(alignment - 1);
 }
@@ -40,11 +36,11 @@ pub inline fn page_dir() u64 {
     return global_l0;
 }
 
-pub inline fn phys_to_virt(addr: u64) usize {
+pub inline fn physToVirt(addr: u64) usize {
     return addr + HF_OFFSET;
 }
 
-pub inline fn virt_to_phys(addr: usize) u64 {
+pub inline fn virtToPhys(addr: usize) u64 {
     return addr - HF_OFFSET;
 }
 
@@ -52,7 +48,7 @@ pub inline fn heapAllocator() std.mem.Allocator {
     return heap_state.allocator();
 }
 
-pub fn translate_v(vaddr: usize) u64 {
+pub fn translateV(vaddr: usize) u64 {
     var par_value: usize = 0;
     asm volatile (
         \\ at s1e1r, %[v]
@@ -76,9 +72,9 @@ pub fn init() void {
     v_kernel_start = @intFromPtr(&_kernel_vma_start);
     v_kernel_end = @intFromPtr(&_kernel_vma_end);
     const size = v_kernel_end - v_kernel_start;
-    p_kernel_start = translate_v(v_kernel_start);
+    p_kernel_start = translateV(v_kernel_start);
     p_kernel_end = p_kernel_start + size;
-    StaticLowMemoryZones.register_zone(.{ .base = p_kernel_start, .size = size });
+    StaticLowMemoryZones.registerZone(.{ .base = p_kernel_start, .size = size });
     uart.printf(" Kernel physical range: 0x{x} -> 0x{x}\n", .{ p_kernel_start, p_kernel_end });
     uart.printf(" Kernel virtual range: 0x{x} -> 0x{x}\n", .{ v_kernel_start, v_kernel_end });
     uart.printf(" Kernel size: {d}KB\n", .{size / 1024});
@@ -86,14 +82,14 @@ pub fn init() void {
 
     Buddy.init(memory_start, memory_size);
     uart.write(" Kernel buddy initialized!\n");
-    enable_paging();
-    init_heap();
+    enablePaging();
+    initHeap();
     uart.write("Kernel memory initialized!\n");
 }
 
-fn init_heap() void {
+fn initHeap() void {
     uart.write("Initializing kernel heap...\n");
-    const heap_start = align_up(v_kernel_end, PAGE_SIZE) + PAGE_SIZE;
+    const heap_start = alignUp(v_kernel_end, PAGE_SIZE) + PAGE_SIZE;
     heap_state = HeapAllocator.init(heap_start, PAGE_SIZE, global_l0, paging.Flags.PAGE_KERNEL_CODE) catch @panic("Failed to initialize kernel heap.");
     const allocator = heap_state.allocator();
     uart.write(" Testing heap allocator...\n");
@@ -105,16 +101,16 @@ fn init_heap() void {
     uart.write("Heap initialized!\n");
 }
 
-pub fn update_pointers() void {
+pub fn updatePointers() void {
     const old_dtb = dt.Fdt.get_ptr();
-    dt.Fdt.update_header(phys_to_virt(old_dtb));
+    dt.Fdt.update_header(physToVirt(old_dtb));
     uart.write("All pointers updated! Using virtual addresses...\n");
 }
 
-fn enable_paging() void {
+fn enablePaging() void {
     uart.write("Enabling kernel paging...\n");
-    const page_l0 = Buddy.alloc_pages(0) orelse @panic("OOM: Failed to allocate L0!");
-    paging.init_page_directory(page_l0);
+    const page_l0 = Buddy.allocPages(0) orelse @panic("OOM: Failed to allocate L0!");
+    paging.initPageDirectory(page_l0);
     global_l0 = page_l0;
     uart.printf(" Global page directory (L0) initialized at: 0x{x}\n", .{global_l0});
     {
@@ -122,26 +118,26 @@ fn enable_paging() void {
         var current_addr = memory_start;
         uart.printf(" Starting Linear RAM Mapping up to: 0x{x}\n", .{ram_end});
         while (current_addr < ram_end) : (current_addr += 0x200000) {
-            paging.map_2mb_region(global_l0, phys_to_virt(current_addr), current_addr, paging.Flags.PAGE_KERNEL_CODE) catch @panic("Out of memory while mapping machine memory!");
+            paging.map2MbRegion(global_l0, physToVirt(current_addr), current_addr, paging.Flags.PAGE_KERNEL_CODE) catch @panic("Out of memory while mapping machine memory!");
         }
         uart.write(" Linear mapping complete\n");
     }
     {
         uart.write(" Start mapping kernel code...\n");
-        const aligned_limit = align_up(v_kernel_end, PAGE_SIZE);
+        const aligned_limit = alignUp(v_kernel_end, PAGE_SIZE);
         var offset: usize = 0;
         while ((v_kernel_start + offset) < aligned_limit) : (offset += 4096) {
-            paging.map_page(global_l0, v_kernel_start + offset, p_kernel_start + offset, paging.Flags.PAGE_KERNEL_CODE) catch @panic("OOM while mapping kernel code...");
+            paging.mapPage(global_l0, v_kernel_start + offset, p_kernel_start + offset, paging.Flags.PAGE_KERNEL_CODE) catch @panic("OOM while mapping kernel code...");
         }
         uart.write(" Kernel code mapped!\n");
     }
 
-    paging.map_page(global_l0, uart.UART_VIRT, align_down(uart.UART_PHYS, PAGE_SIZE), paging.Flags.PAGE_MMIO) catch @panic("Failed to map UART to virtual address");
+    paging.mapPage(global_l0, uart.UART_VIRT, alignDown(uart.UART_PHYS, PAGE_SIZE), paging.Flags.PAGE_MMIO) catch @panic("Failed to map UART to virtual address");
     uart.printf(" Translate UART address: 0x{x} to 0x{x}\n", .{ uart.UART_PHYS, uart.UART_VIRT });
     uart.write(" Loading kernel page directory...\n");
     paging.enable(global_l0);
-    paging.set_vmap_offset(HF_OFFSET);
-    uart.set_base(uart.UART_VIRT);
+    paging.setVmapOffset(HF_OFFSET);
+    uart.setBase(uart.UART_VIRT);
     uart.write(" Ok!\n");
     uart.write("Kernel paging enabled!\n");
 }
@@ -151,13 +147,13 @@ pub const StaticLowMemoryZones = struct {
     var registered_zones: [100]Zone = undefined;
     var zone_count: usize = 0;
 
-    pub fn register_zone(new_zone: Zone) void {
+    pub fn registerZone(new_zone: Zone) void {
         if (zone_count >= 100) @panic("Low memory zones reached limit!");
         registered_zones[zone_count] = new_zone;
         zone_count += 1;
     }
 
-    pub fn has_zone_in_range(addr: usize) bool {
+    pub fn hasZoneInRange(addr: usize) bool {
         for (0..zone_count) |idx| {
             const zone = &registered_zones[idx];
             if (addr >= zone.base and addr < (zone.base + zone.size)) return true;
@@ -167,6 +163,10 @@ pub const StaticLowMemoryZones = struct {
 };
 
 pub const Buddy = struct {
+    const FreeBlock = extern struct {
+        next: ?*FreeBlock,
+    };
+
     const MAX_ORDER: u64 = 11;
     var block_list: [MAX_ORDER]?*FreeBlock = .{null} ** MAX_ORDER;
 
@@ -174,18 +174,18 @@ pub const Buddy = struct {
         const code_end_addr = p_kernel_end;
 
         const max_block_size = PAGE_SIZE * (1 << (MAX_ORDER - 1));
-        var current_addr = align_up(code_end_addr, max_block_size);
+        var current_addr = alignUp(code_end_addr, max_block_size);
         const ram_end = ram_base + ram_size;
 
         while (current_addr < ram_end) : (current_addr += PAGE_SIZE) {
-            if (StaticLowMemoryZones.has_zone_in_range(current_addr)) {
+            if (StaticLowMemoryZones.hasZoneInRange(current_addr)) {
                 continue;
             }
-            free_pages(current_addr, 0);
+            freePages(current_addr, 0);
         }
     }
 
-    pub fn alloc_pages(order: usize) ?usize {
+    pub fn allocPages(order: usize) ?usize {
         if (order >= MAX_ORDER) return null;
         var current_order = order;
         while (current_order < MAX_ORDER) {
@@ -207,7 +207,7 @@ pub const Buddy = struct {
         return null;
     }
 
-    pub fn free_pages(address: usize, order: usize) void {
+    pub fn freePages(address: usize, order: usize) void {
         if (order >= MAX_ORDER) return;
         var current_addr = address;
         var current_order = order;
@@ -245,7 +245,73 @@ pub const Buddy = struct {
         block_list[current_order] = final_block;
     }
 
-    fn reserve_page(target_page: u64) void {
+    pub fn allocPool(order: usize) ?usize {
+        if (order >= MAX_ORDER) return null;
+        var current_order = order;
+        while (current_order < MAX_ORDER) {
+            if (block_list[current_order]) |block| {
+                block_list[current_order] = block.next;
+                const block_addr = @intFromPtr(block);
+                while (current_order > order) {
+                    current_order -= 1;
+                    const split_size = PAGE_SIZE * (@as(usize, 1) << @intCast(current_order));
+                    const buddy_addr = block_addr + split_size;
+                    const buddy_block: *FreeBlock = @ptrFromInt(buddy_addr);
+                    buddy_block.next = block_list[current_order];
+                    block_list[current_order] = buddy_block;
+                }
+                const size_in_bytes = PAGE_SIZE * (@as(usize, 1) << @intCast(order));
+                const virt_addr = physToVirt(block_addr);
+                const ptr = @as([*]u8, @ptrFromInt(virt_addr));
+                return ptr[0..size_in_bytes];
+            }
+            current_order += 1;
+        }
+        return null;
+    }
+
+    pub fn freePool(slice: []u8) void {
+        const order = bytesToOrder(slice.len);
+        const slice_addr = @intFromPtr(slice.ptr);
+        const address = virtToPhys(slice_addr);
+        if (order >= MAX_ORDER) return;
+        var current_addr = address;
+        var current_order = order;
+        while (current_order < MAX_ORDER - 1) {
+            const block_size = PAGE_SIZE * (@as(usize, 1) << @intCast(current_order));
+            const buddy_addr = current_addr ^ block_size;
+            var prev_ptr: ?*FreeBlock = null;
+            var curr_ptr = block_list[current_order];
+            var found_buddy = false;
+            while (curr_ptr) |node| {
+                const node_addr = @intFromPtr(node);
+                if (node_addr == buddy_addr) {
+                    if (prev_ptr) |prev| {
+                        prev.next = node.next;
+                    } else {
+                        block_list[current_order] = node.next;
+                    }
+                    found_buddy = true;
+                    break;
+                }
+                prev_ptr = node;
+                curr_ptr = node.next;
+            }
+            if (!found_buddy) {
+                break;
+            }
+
+            if (buddy_addr < current_addr) {
+                current_addr = buddy_addr;
+            }
+            current_order += 1;
+        }
+        const final_block = @as(*FreeBlock, @ptrFromInt(current_addr));
+        final_block.next = block_list[current_order];
+        block_list[current_order] = final_block;
+    }
+
+    fn reservePage(target_page: u64) void {
         var found_order: usize = 0;
         var found_block_addr: usize = 0;
         var found = false;
@@ -305,11 +371,11 @@ pub const Buddy = struct {
 
         var current_page = align_start;
         while (current_page < align_end) : (current_page += PAGE_SIZE) {
-            reserve_page(current_page);
+            reservePage(current_page);
         }
     }
 
-    pub fn bytes_to_order(size: u64) u8 {
+    pub fn bytesToOrder(size: u64) u8 {
         const required_pages = (size + PAGE_SIZE - 1) / PAGE_SIZE;
         if (required_pages == 0) return 0;
 
@@ -326,9 +392,9 @@ pub const Buddy = struct {
         _ = ptr_align;
         _ = ret_addr;
 
-        const order = bytes_to_order(len);
-        const phys_addr = Buddy.alloc_pages(order) orelse return null;
-        const virt_addr = phys_to_virt(phys_addr);
+        const order = bytesToOrder(len);
+        const phys_addr = Buddy.allocPages(order) orelse return null;
+        const virt_addr = physToVirt(phys_addr);
         return @ptrFromInt(virt_addr);
     }
 
@@ -337,12 +403,12 @@ pub const Buddy = struct {
         _ = buf_align;
         _ = ret_addr;
 
-        const order = bytes_to_order(buf.len);
+        const order = bytesToOrder(buf.len);
 
         const virt_addr = @intFromPtr(buf.ptr);
-        const phys_addr = virt_to_phys(virt_addr);
+        const phys_addr = virtToPhys(virt_addr);
 
-        Buddy.free_pages(phys_addr, order);
+        Buddy.freePages(phys_addr, order);
     }
 
     fn resize(ctx: *anyopaque, buf: []u8, buf_align: u8, new_len: usize, ret_addr: usize) bool {
@@ -375,7 +441,7 @@ const HeapAllocator = struct {
     };
 
     const BlockMagic: u64 = 0xc0ffee;
-    const HEADER_SIZE = align_up(@sizeOf(BlockHeader), 16);
+    const HEADER_SIZE = alignUp(@sizeOf(BlockHeader), 16);
 
     head: *BlockHeader,
     page_dir: u64,
@@ -387,12 +453,12 @@ const HeapAllocator = struct {
         const env_virt = v_start + initial_size;
         if (initial_size < PAGE_SIZE or (initial_size % PAGE_SIZE) != 0) @panic("Invalid heap initial size. The heap size must be aligned with the PAGE_SIZE");
         while (current_v < env_virt) : (current_v += PAGE_SIZE) {
-            const p_addr = Buddy.alloc_pages(0) orelse return error.OutOfMemory;
-            try paging.map_page(page_table, current_v, p_addr, flags);
+            const p_addr = Buddy.allocPages(0) orelse return error.OutOfMemory;
+            try paging.mapPage(page_table, current_v, p_addr, flags);
         }
 
         const first_block: *BlockHeader = @ptrFromInt(v_start);
-        first_block.size = initial_size - align_up(@sizeOf(BlockHeader), 16);
+        first_block.size = initial_size - alignUp(@sizeOf(BlockHeader), 16);
         first_block.next = 0;
         first_block.has_next = false;
         first_block.free = true;
@@ -420,10 +486,10 @@ const HeapAllocator = struct {
 
             if (current.free) {
                 const data_start = @intFromPtr(current) + @sizeOf(BlockHeader);
-                const aligned_data = align_up(data_start, alignment);
+                const aligned_data = alignUp(data_start, alignment);
                 const padding = aligned_data - data_start;
                 const total_requested = padding + size;
-                const total_size = align_up(total_requested, 16);
+                const total_size = alignUp(total_requested, 16);
 
                 if (current.size >= total_size) {
                     const space_needed_for_split = total_size + HEADER_SIZE + 16;
@@ -464,7 +530,7 @@ const HeapAllocator = struct {
         self.lock.acquire();
         defer self.lock.release();
         const addr = @intFromPtr(ptr);
-        var search_addr = align_down(addr - @sizeOf(BlockHeader), 16);
+        var search_addr = alignDown(addr - @sizeOf(BlockHeader), 16);
         const min_addr = search_addr -| 64;
 
         while (search_addr >= min_addr) : (search_addr -= 16) {
@@ -495,10 +561,10 @@ const HeapAllocator = struct {
     }
 
     fn expand(self: *HeapAllocator) !*BlockHeader {
-        const new_phys = Buddy.alloc_pages(0) orelse return error.OutOfMemory;
+        const new_phys = Buddy.allocPages(0) orelse return error.OutOfMemory;
         const new_virt = self.end_addr;
 
-        paging.map_page(
+        paging.mapPage(
             self.page_dir,
             new_virt,
             new_phys,

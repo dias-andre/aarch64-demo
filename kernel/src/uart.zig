@@ -15,7 +15,7 @@ pub fn write(str: []const u8) void {
     }
 }
 
-pub fn set_base(new_base: usize) void {
+pub fn setBase(new_base: usize) void {
     UART_BASE = new_base;
 }
 

@@ -16,7 +16,7 @@ pub extern fn load_alltraps() void;
 
 extern fn get_exception_data() callconv(.c) ExceptionData;
 
-fn print_data_abort_cause(dfsc: u64) void {
+fn printDataAbortCause(dfsc: u64) void {
     switch (dfsc) {
         0x04 => uart.write("Cause: Translation fault, level 0\n"),
         0x05 => uart.write("Cause: Translation fault, level 1\n"),
@@ -33,7 +33,7 @@ fn print_data_abort_cause(dfsc: u64) void {
     }
 }
 
-pub fn analyze_esr(esr: u64, far: u64) void {
+pub fn analyzeESR(esr: u64, far: u64) void {
     const ec = (esr >> 26) & 0x3F; // Exception Class (Bits 31:26)
     const iss = esr & 0x1FFFFFF; // Instruction Specific Syndrome (Bits 24:0)
 
@@ -50,7 +50,7 @@ pub fn analyze_esr(esr: u64, far: u64) void {
             uart.write("Type: Data Abort from current Exception Level\n");
             // Se for Data Abort, extraímos os 6 ultimos bits do ISS para ver a causa
             const dfsc = iss & 0x3F;
-            print_data_abort_cause(dfsc);
+            printDataAbortCause(dfsc);
 
             // O Bit 6 do ISS num Data Abort (WnR) diz se foi uma leitura ou escrita
             const wnr = (iss >> 6) & 1;
@@ -70,7 +70,7 @@ export fn kerneltrap(frame: *TrapFrame) void {
     const data = get_exception_data();
     uart.write("!!! EXCEPTION CAUGHT !!!\n");
     uart.printf("Fault address (ELR): 0x{x}\n", .{frame.elr_el1});
-    analyze_esr(data.esr_el1, data.far_el1);
+    analyzeESR(data.esr_el1, data.far_el1);
     while (true) {
         asm volatile ("wfi");
     }

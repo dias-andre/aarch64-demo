@@ -77,7 +77,7 @@ pub fn LinkedList(comptime T: type) type {
             };
         }
 
-        pub fn pop_first(self: *Self) ?*LinkedNode {
+        pub fn popFirst(self: *Self) ?*LinkedNode {
             const head_node = self.head orelse return null;
             self.head = head_node.next;
             return head_node;
@@ -133,7 +133,7 @@ pub fn IntrusiveList(comptime T: type, comptime field_name: []const u8) type {
             node.prev = null;
         }
 
-        pub fn pop_first(self: *Self) ?*T {
+        pub fn popFirst(self: *Self) ?*T {
             const head_node = self.head orelse return null;
             const item = getParent(head_node);
             self.remove(item);

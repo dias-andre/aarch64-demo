@@ -9,11 +9,11 @@ export fn kernelmain(dtb: u64) callconv(.c) noreturn {
     uart.write("Loading all traps (interrupt handlers)...\n");
     traps.load_alltraps();
     uart.write("Load complete. Kernel and User handlers initialized.\n");
-    const phys_addr = mem.translate_v(mem.KERNEL_OFFSET);
+    const phys_addr = mem.translateV(mem.KERNEL_OFFSET);
     uart.printf("Kernel physical address: 0x{x}\n", .{phys_addr});
     dt.Fdt.init(dtb);
     mem.init();
-    mem.update_pointers();
+    mem.updatePointers();
     uart.write("Entering idle loop...\n");
     while (true) {
         asm volatile ("wfi");

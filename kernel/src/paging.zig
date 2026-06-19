@@ -5,7 +5,7 @@ const uart = @import("./uart.zig");
 extern fn load_page_table(l0: u64) callconv(.c) void;
 var vmap_offset: usize = 0;
 
-inline fn phys_to_virt(phys_addr: usize) usize {
+inline fn physToVirt(phys_addr: usize) usize {
     return phys_addr + vmap_offset;
 }
 
@@ -33,10 +33,10 @@ pub const PagingErrors = error{
     OutOfMemory,
 };
 
-fn alloc_page_table() PagingErrors!usize {
-    const phys_ptr = mem.Buddy.alloc_pages(0) orelse return error.OutOfMemory;
+fn allocPageTable() PagingErrors!usize {
+    const phys_ptr = mem.Buddy.allocPages(0) orelse return error.OutOfMemory;
 
-    const virt_ptr = phys_to_virt(phys_ptr);
+    const virt_ptr = physToVirt(phys_ptr);
     var page_table: *PageTable = @ptrFromInt(virt_ptr);
     page_table.clear();
 
@@ -65,54 +65,54 @@ pub const Flags = struct {
     pub const PAGE_KERNEL_CODE: u64 = Flags.ATTR_NORMAL | Flags.INNER_SHAREABLE | Flags.AP_RW_EL1 | Flags.UXN;
 };
 
-fn get_next_table(entry_ptr: *u64) PagingErrors!*PageTable {
+fn getNextTable(entry_ptr: *u64) PagingErrors!*PageTable {
     if ((entry_ptr.* & Flags.PTE_VALID) == 0) {
-        const new_table_phys = try alloc_page_table();
+        const new_table_phys = try allocPageTable();
         entry_ptr.* = new_table_phys | Flags.PTE_VALID | Flags.PTE_TABLE | Flags.PTE_AF;
     }
 
     const p_addr = entry_ptr.* & 0x0000FFFFFFFFF000;
-    const v_addr = phys_to_virt(p_addr);
+    const v_addr = physToVirt(p_addr);
     return @as(*PageTable, @ptrFromInt(v_addr));
 }
 
-pub fn init_page_directory(page_addr_phys: usize) void {
-    const v_addr = phys_to_virt(page_addr_phys);
+pub fn initPageDirectory(page_addr_phys: usize) void {
+    const v_addr = physToVirt(page_addr_phys);
     const table = @as(*PageTable, @ptrFromInt(v_addr));
     table.clear();
 }
 
-pub fn map_page(table_addr_phys: u64, v_addr: usize, p_addr: usize, flags: usize) PagingErrors!void {
+pub fn mapPage(table_addr_phys: u64, v_addr: usize, p_addr: usize, flags: usize) PagingErrors!void {
     const idx_l0 = get_l0_index(v_addr);
     const idx_l1 = get_l1_index(v_addr);
     const idx_l2 = get_l2_index(v_addr);
     const idx_l3 = get_l3_index(v_addr);
 
-    const l0_virt = phys_to_virt(table_addr_phys);
+    const l0_virt = physToVirt(table_addr_phys);
     const l0 = @as(*PageTable, @ptrFromInt(l0_virt));
 
-    const l1 = try get_next_table(&l0.entries[idx_l0]);
-    const l2 = try get_next_table(&l1.entries[idx_l1]);
-    const l3 = try get_next_table(&l2.entries[idx_l2]);
+    const l1 = try getNextTable(&l0.entries[idx_l0]);
+    const l2 = try getNextTable(&l1.entries[idx_l1]);
+    const l3 = try getNextTable(&l2.entries[idx_l2]);
 
     if ((l3.entries[idx_l3] & Flags.PTE_VALID) != 0) return;
 
     l3.entries[idx_l3] = p_addr | Flags.PTE_VALID | Flags.PTE_PAGE | Flags.PTE_AF | flags;
 }
 
-pub fn set_vmap_offset(offset: usize) void {
+pub fn setVmapOffset(offset: usize) void {
     vmap_offset = offset;
 }
 
-pub fn map_2mb_region(table_addr_phys: u64, v_addr: usize, p_addr: usize, flags: usize) !void {
+pub fn map2MbRegion(table_addr_phys: u64, v_addr: usize, p_addr: usize, flags: usize) !void {
     const idx_l0 = get_l0_index(v_addr);
     const idx_l1 = get_l1_index(v_addr);
     const idx_l2 = get_l2_index(v_addr);
 
-    const l0_virt = phys_to_virt(table_addr_phys);
+    const l0_virt = physToVirt(table_addr_phys);
     const l0 = @as(*PageTable, @ptrFromInt(l0_virt));
-    const l1 = try get_next_table(&l0.entries[idx_l0]);
-    const l2 = try get_next_table(&l1.entries[idx_l1]);
+    const l1 = try getNextTable(&l0.entries[idx_l0]);
+    const l2 = try getNextTable(&l1.entries[idx_l1]);
 
     l2.entries[idx_l2] = p_addr | Flags.PTE_VALID | Flags.PTE_BLOCK | Flags.PTE_AF | flags;
 }
