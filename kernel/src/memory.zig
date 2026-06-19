@@ -2,6 +2,7 @@ const std = @import("std");
 const uart = @import("./uart.zig");
 const dt = @import("./device_tree.zig");
 const paging = @import("./paging.zig");
+const common = @import("./common.zig");
 
 extern const _kernel_vma_start: u8;
 extern const _kernel_vma_end: u8;
@@ -23,6 +24,8 @@ var v_kernel_end: usize = undefined;
 var p_kernel_start: u64 = undefined;
 var p_kernel_end: u64 = undefined;
 
+var heap_state: HeapAllocator = undefined;
+
 pub inline fn align_up(addr: usize, alignment: usize) usize {
     std.debug.assert((alignment & (alignment - 1)) == 0);
     return (addr + alignment - 1) & ~(alignment - 1);
@@ -43,6 +46,10 @@ pub inline fn phys_to_virt(addr: u64) usize {
 
 pub inline fn virt_to_phys(addr: usize) u64 {
     return addr - HF_OFFSET;
+}
+
+pub inline fn heapAllocator() std.mem.Allocator {
+    return heap_state.allocator();
 }
 
 pub fn translate_v(vaddr: usize) u64 {
@@ -80,7 +87,22 @@ pub fn init() void {
     Buddy.init(memory_start, memory_size);
     uart.write(" Kernel buddy initialized!\n");
     enable_paging();
+    init_heap();
     uart.write("Kernel memory initialized!\n");
+}
+
+fn init_heap() void {
+    uart.write("Initializing kernel heap...\n");
+    const heap_start = align_up(v_kernel_end, PAGE_SIZE) + PAGE_SIZE;
+    heap_state = HeapAllocator.init(heap_start, PAGE_SIZE, global_l0, paging.Flags.PAGE_KERNEL_CODE) catch @panic("Failed to initialize kernel heap.");
+    const allocator = heap_state.allocator();
+    uart.write(" Testing heap allocator...\n");
+    const block = allocator.alloc(u8, 128) catch @panic("Heap allocation failed!");
+    block[0] = 'A';
+    block[1] = 'B';
+    uart.printf(" 0x{x} = {s}\n", .{ @as(u64, @intFromPtr(block.ptr)), block[0..2] });
+    allocator.free(block);
+    uart.write("Heap initialized!\n");
 }
 
 pub fn update_pointers() void {
@@ -338,6 +360,205 @@ pub const Buddy = struct {
                 .alloc = alloc,
                 .resize = resize,
                 .free = free,
+            },
+        };
+    }
+};
+
+const HeapAllocator = struct {
+    const BlockHeader = packed struct {
+        size: usize,
+        next: u64,
+        has_next: bool,
+        free: bool,
+        magic: u32,
+    };
+
+    const BlockMagic: u64 = 0xc0ffee;
+    const HEADER_SIZE = align_up(@sizeOf(BlockHeader), 16);
+
+    head: *BlockHeader,
+    page_dir: u64,
+    end_addr: usize,
+    lock: common.Atomic.Spinlock,
+
+    pub fn init(v_start: usize, initial_size: usize, page_table: u64, flags: usize) !HeapAllocator {
+        var current_v = v_start;
+        const env_virt = v_start + initial_size;
+        if (initial_size < PAGE_SIZE or (initial_size % PAGE_SIZE) != 0) @panic("Invalid heap initial size. The heap size must be aligned with the PAGE_SIZE");
+        while (current_v < env_virt) : (current_v += PAGE_SIZE) {
+            const p_addr = Buddy.alloc_pages(0) orelse return error.OutOfMemory;
+            try paging.map_page(page_table, current_v, p_addr, flags);
+        }
+
+        const first_block: *BlockHeader = @ptrFromInt(v_start);
+        first_block.size = initial_size - align_up(@sizeOf(BlockHeader), 16);
+        first_block.next = 0;
+        first_block.has_next = false;
+        first_block.free = true;
+        first_block.magic = BlockMagic;
+
+        return HeapAllocator{
+            .head = first_block,
+            .page_dir = page_table,
+            .end_addr = env_virt,
+            .lock = .{},
+        };
+    }
+
+    fn allocAligned(self: *HeapAllocator, size: usize, alignment: usize) ![*]u8 {
+        self.lock.acquire();
+        defer self.lock.release();
+        if (alignment == 0 or (alignment & (alignment - 1)) != 0) {
+            return error.InvalidAlignment;
+        }
+
+        var current = self.head;
+
+        while (true) {
+            if (current.magic != BlockMagic) return error.InvalidHeapMagic;
+
+            if (current.free) {
+                const data_start = @intFromPtr(current) + @sizeOf(BlockHeader);
+                const aligned_data = align_up(data_start, alignment);
+                const padding = aligned_data - data_start;
+                const total_requested = padding + size;
+                const total_size = align_up(total_requested, 16);
+
+                if (current.size >= total_size) {
+                    const space_needed_for_split = total_size + HEADER_SIZE + 16;
+                    if (current.size >= space_needed_for_split) {
+                        const new_block_addr = @intFromPtr(current) + HEADER_SIZE + total_size;
+                        const new_block: *BlockHeader = @ptrFromInt(new_block_addr);
+                        new_block.size = current.size - total_size - HEADER_SIZE;
+                        new_block.free = true;
+                        // new_block.next = current.next;
+                        new_block.has_next = current.has_next;
+                        new_block.magic = BlockMagic;
+
+                        current.size = total_size;
+                        current.next = new_block_addr;
+                        current.has_next = true;
+                    }
+                    current.free = false;
+                    return @ptrFromInt(aligned_data);
+                }
+            }
+
+            if (current.has_next) {
+                current = @ptrFromInt(current.next);
+            } else {
+                const new_block = try self.expand();
+                current.next = @intFromPtr(new_block);
+                current.has_next = true;
+                current = new_block;
+            }
+        }
+    }
+
+    fn alloc(self: *HeapAllocator, size: usize) ![*]u8 {
+        return try self.allocAligned(size, 16);
+    }
+
+    fn free(self: *HeapAllocator, ptr: [*]u8) !void {
+        self.lock.acquire();
+        defer self.lock.release();
+        const addr = @intFromPtr(ptr);
+        var search_addr = align_down(addr - @sizeOf(BlockHeader), 16);
+        const min_addr = search_addr -| 64;
+
+        while (search_addr >= min_addr) : (search_addr -= 16) {
+            const potential_header: *BlockHeader = @ptrFromInt(search_addr);
+            if (potential_header.magic == 0xc0ffee) {
+                const header_data_start = search_addr + @sizeOf(BlockHeader);
+                const header_data_end = header_data_start + potential_header.size;
+
+                if (addr >= header_data_start and addr < header_data_end) {
+                    if (potential_header.free) {
+                        return error.DoubleFree;
+                    }
+                    if (potential_header.has_next) {
+                        const next_block: *BlockHeader = @ptrFromInt(potential_header.next);
+                        if (next_block.free) {
+                            potential_header.size += next_block.size + HEADER_SIZE;
+                            potential_header.next = next_block.next;
+                            potential_header.has_next = true;
+                        }
+                    }
+
+                    potential_header.free = true;
+                    return;
+                }
+            }
+        }
+        return error.InvalidPointer;
+    }
+
+    fn expand(self: *HeapAllocator) !*BlockHeader {
+        const new_phys = Buddy.alloc_pages(0) orelse return error.OutOfMemory;
+        const new_virt = self.end_addr;
+
+        paging.map_page(
+            self.page_dir,
+            new_virt,
+            new_phys,
+            paging.Flags.PAGE_KERNEL_CODE,
+        ) catch return error.OutOfMemory;
+
+        self.end_addr += PAGE_SIZE;
+        const new_block: *BlockHeader = @ptrFromInt(new_virt);
+        new_block.size = PAGE_SIZE - HEADER_SIZE;
+        new_block.next = 0;
+        new_block.has_next = false;
+        new_block.free = true;
+        new_block.magic = BlockMagic;
+
+        return new_block;
+    }
+
+    fn implAlloc(ctx: *anyopaque, len: usize, ptr_align: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        var self: *HeapAllocator = @ptrCast(@alignCast(ctx));
+        _ = ret_addr;
+        return self.allocAligned(len, ptr_align.toByteUnits()) catch null;
+    }
+
+    fn implResize(ctx: *anyopaque, buf: []u8, buf_align: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        _ = ctx;
+        _ = buf;
+        _ = buf_align;
+        _ = new_len;
+        _ = ret_addr;
+        return false;
+    }
+
+    fn implFree(ctx: *anyopaque, buf: []u8, buf_align: std.mem.Alignment, ret_addr: usize) void {
+        var self: *HeapAllocator = @ptrCast(@alignCast(ctx));
+        _ = buf_align;
+        _ = ret_addr;
+
+        self.free(buf.ptr) catch @panic("Heap allocator free error!");
+    }
+
+    fn implRemap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        _ = ret_addr;
+        const self: *HeapAllocator = @ptrCast(@alignCast(ctx));
+        // self.lock.acquire();
+        // defer self.lock.release();
+        const ptr = self.allocAligned(new_len, alignment.toByteUnits()) catch return null;
+        const copy_len = @min(memory.len, new_len);
+        @memcpy(ptr[0..copy_len], memory[0..copy_len]);
+        self.free(memory.ptr) catch return null;
+        return ptr;
+    }
+
+    pub fn allocator(self: *HeapAllocator) std.mem.Allocator {
+        return std.mem.Allocator{
+            .ptr = self,
+            .vtable = &.{
+                .alloc = implAlloc,
+                .resize = implResize,
+                .remap = implRemap,
+                .free = implFree,
             },
         };
     }
