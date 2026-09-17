@@ -5,6 +5,17 @@ kernel) for ARM64, written mostly in Zig with a bit of assembly. It's nothing
 official, nothing production-ready — just me learning how a bare-metal ARM64
 machine actually boots, one step at a time.
 
+This is also the first time I've built a boot process of my own from scratch.
+No GRUB, no ready-made bootloader to hide behind: the "CPU turned on" to "my
+code is running" handoff is entirely mine. I tried similar things on x86
+before, but there only the kernel was really mine — everything that came
+before it belonged to someone else, and I didn't have much control over it.
+Here I get to own the whole chain, which is exactly what I wanted.
+
+One more thing about me: I'm just an enthusiast who likes hardware and
+low-level stuff. This repo is me learning out loud, not a serious product —
+so please don't expect polished engineering.
+
 ## The honest summary
 
 There is **no real operating system here yet**. What exists is a bootloader
@@ -20,7 +31,7 @@ that:
 
 The kernel on the other side is still very young: it initializes its own memory
 layout, a heap, and exception handling — and then pretty much idles. No
-processes, no scheduler, no user space, no glory. Baby steps. 🙂
+processes, no scheduler, no user space, no glory.
 
 ## How booting works (the short version)
 
