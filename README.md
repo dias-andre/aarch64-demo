@@ -1,4 +1,4 @@
-# arm64-boot
+# ARM64 Handoff
 
 Hi! This is my hobby project: a tiny bootloader (and the very beginning of a
 kernel) for ARM64, written mostly in Zig with a bit of assembly. It's nothing
