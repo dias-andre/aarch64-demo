@@ -1,4 +1,4 @@
-Third-party code used in ARM64 Handoff
+Third-party code used in AArch64 Demo
 
 xv6-aarch64 (https://github.com/k-mrm/xv6-aarch64)
 Used in: bootloader/src/trapasm.S, kernel/src/trapasm.S

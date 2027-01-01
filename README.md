@@ -1,4 +1,4 @@
-# ARM64 Handoff
+# AArch64 Demo
 
 ![Zig](https://img.shields.io/badge/Zig-0.15.2-F7A41D?logo=zig&logoColor=white)
 ![AArch64](https://img.shields.io/badge/arch-AArch64-0091BD?logo=arm&logoColor=white)

@@ -1,6 +1,6 @@
 # Roadmap
 
-Where ARM64 Handoff is going. This is a study project: the order may change,
+Where AArch64 Demo is going. This is a study project: the order may change,
 and there are no deadlines.
 
 ## Working today
