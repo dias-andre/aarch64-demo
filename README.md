@@ -24,7 +24,7 @@ so please don't expect polished engineering.
 
 You need:
 
-- Zig (I use 0.15, nearby versions should be fine)
+- Zig 0.15.2 (other versions may not build, since Zig still changes between releases)
 - `qemu-system-aarch64`
 - `e2fsprogs` (for `mke2fs` and `debugfs`)
 
