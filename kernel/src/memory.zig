@@ -498,7 +498,7 @@ const HeapAllocator = struct {
                         const new_block: *BlockHeader = @ptrFromInt(new_block_addr);
                         new_block.size = current.size - total_size - HEADER_SIZE;
                         new_block.free = true;
-                        // new_block.next = current.next;
+                        new_block.next = current.next;
                         new_block.has_next = current.has_next;
                         new_block.magic = BlockMagic;
 
@@ -548,7 +548,7 @@ const HeapAllocator = struct {
                         if (next_block.free) {
                             potential_header.size += next_block.size + HEADER_SIZE;
                             potential_header.next = next_block.next;
-                            potential_header.has_next = true;
+                            potential_header.has_next = next_block.has_next;
                         }
                     }
 
