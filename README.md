@@ -20,6 +20,19 @@ One more thing about me: I'm just an enthusiast who likes hardware and
 low-level stuff. This repo is me learning out loud, not a serious product —
 so please don't expect polished engineering.
 
+## Features
+
+- custom bootloader (no GRUB)
+- MMU and paging
+- higher-half kernel
+- block device: virtio-blk
+- file system: ext2
+- ELF loader
+- Device Tree parsing
+- buddy allocator and kernel heap
+- exception handling
+- UART output
+
 ## Building and running
 
 You need:
