@@ -1,4 +1,8 @@
-// Based on code of xv6-aarch64
+// Portions adapted from xv6-aarch64 (https://github.com/k-mrm/xv6-aarch64)
+// Copyright (c) 2006-2019 Frans Kaashoek, Robert Morris, Russ Cox,
+//                         Massachusetts Institute of Technology
+// MIT License: see THIRD_PARTY_LICENSES
+//
 // interrupts and exceptions while in EL1(kernel mode) and EL0(user mod)
 // come here
 //
@@ -75,6 +79,7 @@ handle_irq_el1:
 .global load_vbar
 .global get_exception_data
 
+// Installs the exception table. isb makes it take effect right away.
 load_vbar:
   adr x0, vector_table
   msr vbar_el1, x0

@@ -84,7 +84,7 @@ fn search_disk() void {
         if (magic == MAGIC and device_id == 2) {
             const version = read_reg(slot.base, Reg.Version);
             uart.printf(" Disk device found, index: {d}, version: {d}, base address: 0x{x}!\n", .{ i, version, slot.base });
-            uart.write("Scam complete!\n");
+            uart.write("Scan complete!\n");
             global_disk = slot;
             break;
         }
@@ -216,6 +216,8 @@ pub const VirtIO_Block = struct {
         uart.write("Handshake complete!\n");
     }
 
+    /// The dmb barriers keep the order the device sees: first the request,
+    /// then the new avail.idx, and only then the doorbell.
     pub inline fn read_sectors(mmio_base: usize, sector_num: u64, sector_count: u32, dest_buffer: []u8) bool {
         if (sector_count == 0) return false;
 
@@ -259,6 +261,8 @@ pub const VirtIO_Block = struct {
         return false;
     }
 
+    /// Same as read_sectors: dmb makes sure the request is in memory
+    /// before the device is told about it.
     pub inline fn write_sectors(mmio_base: usize, sector_num: u64, sector_count: u32, src_buffer: []const u8) bool {
         if (sector_count == 0) return false;
         var req_header = Header{

@@ -82,6 +82,8 @@ pub fn initPageDirectory(page_addr_phys: usize) void {
     table.clear();
 }
 
+/// dsb ishst waits for the new entry to reach memory, so the MMU can see it.
+/// isb makes the next instructions use the new mapping.
 pub fn mapPage(table_addr_phys: u64, v_addr: usize, p_addr: usize, flags: usize) PagingErrors!void {
     const idx_l0 = get_l0_index(v_addr);
     const idx_l1 = get_l1_index(v_addr);
@@ -98,12 +100,17 @@ pub fn mapPage(table_addr_phys: u64, v_addr: usize, p_addr: usize, flags: usize)
     if ((l3.entries[idx_l3] & Flags.PTE_VALID) != 0) return;
 
     l3.entries[idx_l3] = p_addr | Flags.PTE_VALID | Flags.PTE_PAGE | Flags.PTE_AF | flags;
+    asm volatile (
+        \\ dsb ishst
+        \\ isb
+        ::: .{ .memory = true });
 }
 
 pub fn setVmapOffset(offset: usize) void {
     vmap_offset = offset;
 }
 
+/// Same as mapPage: dsb ishst + isb publish the new entry to the MMU.
 pub fn map2MbRegion(table_addr_phys: u64, v_addr: usize, p_addr: usize, flags: usize) !void {
     const idx_l0 = get_l0_index(v_addr);
     const idx_l1 = get_l1_index(v_addr);
@@ -115,6 +122,10 @@ pub fn map2MbRegion(table_addr_phys: u64, v_addr: usize, p_addr: usize, flags: u
     const l2 = try getNextTable(&l1.entries[idx_l1]);
 
     l2.entries[idx_l2] = p_addr | Flags.PTE_VALID | Flags.PTE_BLOCK | Flags.PTE_AF | flags;
+    asm volatile (
+        \\ dsb ishst
+        \\ isb
+        ::: .{ .memory = true });
 }
 
 pub fn enable(table: u64) void {
