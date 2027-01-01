@@ -14,6 +14,9 @@ KERNEL_DEPS = $(KERNEL_SRCS) kernel/build.zig kernel/linker.ld
 BOOTLOADER_DEPS = $(BOOTLOADER_SRCS) bootloader/build.zig bootloader/linker.ld
 FS_MODEL = $(shell find filesystem-model)
 
+TIMEOUT ?=
+RUN_PREFIX = $(if $(TIMEOUT), timeout --foreground $(TIMEOUT))
+
 .PHONY: all run int clean reset_fs_model
 .DELETE_ON_ERROR:
 
@@ -47,10 +50,12 @@ $(DISK): $(KERNEL_ELF) $(FS_MODEL)
 	debugfs -w -R "write ./$(KERNEL_ELF) /boot/kernel" $(DISK)
 
 run: $(DISK) $(BOOTLOADER) $(KERNEL_ELF)
-	$(QEMU_CMD)
+	@echo "To stop QEMU: press Ctrl+A, release, then press X"
+	$(RUN_PREFIX) $(QEMU_CMD)
 
 int: $(DISK) $(BOOTLOADER)
-	$(QEMU_CMD) -d int,mmu
+	@echo "To stop QEMU: press Ctrl+A, release, then press X"
+	$(RUN_PREFIX) $(QEMU_CMD) -d int,mmu
 
 clean: reset_fs_model
 	rm -rf $(CLEAN_TARGET)
