@@ -1,6 +1,6 @@
 # Roadmap
 
-Where ARM64 Handoff is going. This is a study project: the order may change,
+Where AArch64 Demo is going. This is a study project: the order may change,
 and there are no deadlines.
 
 ## Working today
@@ -12,8 +12,8 @@ and there are no deadlines.
 
 ## 1. Fix the foundations
 
-- [ ] Add the missing SError slot in the exception vector table (`trapasm.S`)
-- [ ] Add `dsb` / `isb` after changing page tables with the MMU on
+- [x] Add the missing SError slot in the exception vector table (`trapasm.S`)
+- [x] Add `dsb` / `isb` after changing page tables with the MMU on
 
 ## 2. Interrupts and timer
 
@@ -59,3 +59,17 @@ and there are no deadlines.
 - [ ] Enable caches
 - [ ] Use more than one CPU core
 - [ ] Run on real hardware
+
+## Final goal: a simple shell
+
+A tiny shell over the serial console (UART). It comes last because it needs
+almost everything above, plus a filesystem.
+
+- [ ] Read characters from the UART (polling first, interrupts later)
+- [ ] VirtIO driver and ext2 reading in the kernel
+- [ ] System calls for console input/output, files and processes
+- [ ] Load and run programs from disk
+- [ ] Line editing (echo, backspace, enter) and command parsing
+- [ ] A few commands: `help`, `echo`, `ls`, `cat`
+
+**Done when:** you can type `ls` in the QEMU terminal and see the files.

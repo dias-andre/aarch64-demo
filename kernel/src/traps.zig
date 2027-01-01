@@ -80,6 +80,15 @@ export fn kernelirq(_: *TrapFrame) void {
     uart.write("\nIRQ\n");
 }
 
+export fn kernelserror(frame: *TrapFrame) void {
+    const data = get_exception_data();
+    uart.write("!!! SERROR !!!\n");
+    uart.printf("ESR: 0x{x} | ELR: 0x{x}\n", .{ data.esr_el1, frame.elr_el1 });
+    while (true) {
+        asm volatile ("wfi");
+    }
+}
+
 export fn usertrap(frame: *TrapFrame) void {
     uart.write("!!! USER EXCEPTION CAUGHT !!!\n");
     uart.printf("Fault address (ELR): 0x{x}\n", .{frame.elr_el1});

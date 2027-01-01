@@ -8,6 +8,7 @@ export fn kernelmain(dtb: u64) callconv(.c) noreturn {
     uart.write("\n=== Reached kernel main! ===\n\n");
     uart.write("Loading all traps (interrupt handlers)...\n");
     traps.load_alltraps();
+    asm volatile ("msr daifclr, #4"); // unmask SError so the CPU can report it
     uart.write("Load complete. Kernel and User handlers initialized.\n");
     const phys_addr = mem.translateV(mem.KERNEL_OFFSET);
     uart.printf("Kernel physical address: 0x{x}\n", .{phys_addr});
