@@ -84,7 +84,7 @@ fn search_disk() void {
         if (magic == MAGIC and device_id == 2) {
             const version = read_reg(slot.base, Reg.Version);
             uart.printf(" Disk device found, index: {d}, version: {d}, base address: 0x{x}!\n", .{ i, version, slot.base });
-            uart.write("Scam complete!\n");
+            uart.write("Scan complete!\n");
             global_disk = slot;
             break;
         }

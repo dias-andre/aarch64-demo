@@ -144,7 +144,7 @@ pub const Fdt = struct {
                 },
 
                 .StructEnd => {
-                    uart.write("Scam complete!\n");
+                    uart.write("Scan complete!\n");
                     break;
                 },
 

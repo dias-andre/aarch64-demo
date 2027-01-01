@@ -120,7 +120,7 @@ fn main(dtb: u64) void {
             else => die("An unknown error appear!"),
         }
     };
-    uart.write("Scam complete!\n");
+    uart.write("Scan complete!\n");
     uart.printf("Kernel file found with Size: {d} kb\n", .{kernel_file.size / 1024});
     const pages_order = size_to_order(kernel_file.size);
     const elf_pages = mem.Buddy.alloc_pages(pages_order) orelse die("Out of memory! Failed to allocate pages to kernel file...");
