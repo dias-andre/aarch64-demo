@@ -75,6 +75,7 @@ handle_irq_el1:
 .global load_vbar
 .global get_exception_data
 
+// Installs the exception table. isb makes it take effect right away.
 load_vbar:
   adr x0, vector_table
   msr vbar_el1, x0

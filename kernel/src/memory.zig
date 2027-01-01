@@ -48,6 +48,8 @@ pub inline fn heapAllocator() std.mem.Allocator {
     return heap_state.allocator();
 }
 
+/// Asks the MMU to translate an address. The isb makes sure the answer
+/// is ready in PAR_EL1 before we read it.
 pub fn translateV(vaddr: usize) u64 {
     var par_value: usize = 0;
     asm volatile (

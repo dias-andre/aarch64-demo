@@ -152,6 +152,7 @@ usertrapret:
 .global load_alltraps
 .global get_exception_data
 
+// Installs the exception table. isb makes it take effect right away.
 load_alltraps:
   adr x0, alltraps
   msr vbar_el1, x0

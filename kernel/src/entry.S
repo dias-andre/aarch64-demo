@@ -67,6 +67,9 @@ end_print:
 
 .section ".text"
 .global load_page_table
+// Switches to the kernel page tables.
+// isb: apply the register change before going on.
+// tlbi + dsb + isb: forget old translations and wait until that is done.
 load_page_table:
   ldr x1, =0xFF00
   msr mair_el1, x1
