@@ -117,6 +117,7 @@
 .extern kernelirq
 .extern usertrap
 .extern userirq
+.extern kernelserror
 
 handle_sync_el1:
   savereg
@@ -131,6 +132,12 @@ handle_irq_el1:
   bl kernelirq
   restorereg
   eret
+
+handle_serror_el1:
+    savereg
+    mov x0, sp
+    bl kernelserror
+    b .
 
 handle_sync_el0:
   usavereg
@@ -183,13 +190,14 @@ alltraps:
   b .
 
   // group 1
-  .balign 128
+  .balign 128 // SYNC
   b handle_sync_el1
-  .balign 128
+  .balign 128 // IRQ
   b handle_irq_el1
-  .balign 128
+  .balign 128 // FIQ
   b .
-  .balign 128
+  .balign 128 // SError
+  b handle_serror_el1
 
   // group 2 
   .balign 128
