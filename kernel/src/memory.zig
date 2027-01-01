@@ -156,10 +156,17 @@ pub const StaticLowMemoryZones = struct {
     pub fn hasZoneInRange(addr: usize) bool {
         for (0..zone_count) |idx| {
             const zone = &registered_zones[idx];
-            if (addr >= zone.base and addr < (zone.base + zone.size)) return true;
+            if (addr < zone.base + zone.size and addr + PAGE_SIZE > zone.base) return true;
         }
         return false;
     }
+    // pub fn hasZoneInRange(addr: usize) bool {
+    //     for (0..zone_count) |idx| {
+    //         const zone = &registered_zones[idx];
+    //         if (addr >= zone.base and addr < (zone.base + zone.size)) return true;
+    //     }
+    //     return false;
+    // }
 };
 
 pub const Buddy = struct {
@@ -387,7 +394,7 @@ pub const Buddy = struct {
         return order;
     }
 
-    fn alloc(ctx: *anyopaque, len: usize, ptr_align: u8, ret_addr: usize) ?[*]u8 {
+    fn alloc(ctx: *anyopaque, len: usize, ptr_align: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
         _ = ctx;
         _ = ptr_align;
         _ = ret_addr;
@@ -398,7 +405,7 @@ pub const Buddy = struct {
         return @ptrFromInt(virt_addr);
     }
 
-    fn free(ctx: *anyopaque, buf: []u8, buf_align: u8, ret_addr: usize) void {
+    fn free(ctx: *anyopaque, buf: []u8, buf_align: std.mem.Alignment, ret_addr: usize) void {
         _ = ctx;
         _ = buf_align;
         _ = ret_addr;
@@ -411,7 +418,7 @@ pub const Buddy = struct {
         Buddy.freePages(phys_addr, order);
     }
 
-    fn resize(ctx: *anyopaque, buf: []u8, buf_align: u8, new_len: usize, ret_addr: usize) bool {
+    fn resize(ctx: *anyopaque, buf: []u8, buf_align: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
         _ = ctx;
         _ = buf;
         _ = buf_align;
