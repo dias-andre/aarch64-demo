@@ -178,8 +178,8 @@ pub const VirtIO_Block = struct {
         const mem_slice = @as([*]u8, @ptrFromInt(queue_mem))[0..8192];
         @memset(mem_slice, 0);
         const desc_ptr: [*]VirtIO_Block.VirtqDesc = @ptrFromInt(queue_mem);
-        const avail_ptr: *VirtIO_Block.VirtqAvail = @ptrFromInt(queue_mem + 4096 - 1024);
-        const used_ptr: *VirtIO_Block.VirtqUsed = @ptrFromInt(queue_mem + 2048);
+        const avail_ptr: *VirtIO_Block.VirtqAvail = @ptrFromInt(queue_mem + 4096);
+        const used_ptr: *VirtIO_Block.VirtqUsed = @ptrFromInt(queue_mem + 4096 + 520);
         init_queue(desc_ptr, avail_ptr, used_ptr);
 
         // Select bits 32-63
