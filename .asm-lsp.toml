@@ -1,0 +1,15 @@
+[default_config]
+assembler = "gas"
+instruction_set = "arm64"
+
+[default_config.opts]
+compiler = "clang"
+compile_flags_txt = [
+    "--target=aarch64-none-elf",
+    "-march=armv8-a",
+    "-c",
+    "-o",
+    "/dev/null",
+]
+diagnostics = true
+default_diagnostics = true
