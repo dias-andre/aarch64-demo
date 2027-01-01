@@ -12,8 +12,8 @@ and there are no deadlines.
 
 ## 1. Fix the foundations
 
-- [ ] Add the missing SError slot in the exception vector table (`trapasm.S`)
-- [ ] Add `dsb` / `isb` after changing page tables with the MMU on
+- [x] Add the missing SError slot in the exception vector table (`trapasm.S`)
+- [x] Add `dsb` / `isb` after changing page tables with the MMU on
 
 ## 2. Interrupts and timer
 
