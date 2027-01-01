@@ -1,4 +1,8 @@
-// Based on code of xv6-aarch64
+// Portions adapted from xv6-aarch64 (https://github.com/k-mrm/xv6-aarch64)
+// Copyright (c) 2006-2019 Frans Kaashoek, Robert Morris, Russ Cox,
+//                         Massachusetts Institute of Technology
+// MIT License: see THIRD_PARTY_LICENSES
+//
 // interrupts and exceptions while in EL1(kernel mode) and EL0(user mod)
 // come here
 //
